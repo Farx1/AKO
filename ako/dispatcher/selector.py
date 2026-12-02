@@ -13,6 +13,7 @@ can never be slower than the baseline (paper §13, non-regression).
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from typing import Any
@@ -284,6 +285,9 @@ class KernelSelector:
             try:
                 candidate_out = entry.fn(*tensors, **call_kwargs)
                 error = max_abs_error_any(ref_out, candidate_out)
+                if not math.isfinite(error):
+                    rejected.append(f"{entry.kernel_name}: non-finite output (max_error={error})")
+                    continue
                 if error > budget:
                     rejected.append(
                         f"{entry.kernel_name}: max_error={error:.3e} > budget={budget:.3e} "

@@ -111,6 +111,23 @@ def test_selector_rejects_numerically_wrong_kernel(tmp_path) -> None:
     assert any("wrong" in reason for reason in result.rejected)
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_selector_rejects_non_finite_kernel(tmp_path, bad) -> None:
+    def non_finite(x, weight, eps=1e-6):
+        return torch.full_like(x, bad)
+
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "non_finite", non_finite, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
+
+    assert result.entry.kernel_name == "rmsnorm_ref"
+    assert any("non_finite" in r and "non-finite output" in r for r in result.rejected)
+
+
 def test_selector_survives_broken_kernel(tmp_path) -> None:
     def broken(x, weight, eps=1e-6):
         raise RuntimeError("kernel launch failed")
