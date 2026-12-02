@@ -10,6 +10,7 @@ from typing import Any
 
 from ako.benchmark.bench_op import BenchResult
 from ako.dispatcher.hardware import DeviceInfo
+from ako.export.json_report import write_text_atomic
 
 
 @dataclass
@@ -81,7 +82,4 @@ class BenchmarkReport:
 
 
 def save_report(report: BenchmarkReport, path: str | Path) -> Path:
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report.to_dict(), indent=2))
-    return out
+    return write_text_atomic(path, json.dumps(report.to_dict(), indent=2))

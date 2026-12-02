@@ -35,6 +35,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ako.export.json_report import write_text_atomic
+
 CACHE_SCHEMA_VERSION = 2
 DEFAULT_CACHE_PATH = Path.home() / ".ako" / "kernel_cache.json"
 
@@ -107,12 +109,8 @@ class KernelCache:
         return raw.get("entries", {})
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"version": CACHE_SCHEMA_VERSION, "entries": self._entries}
-        # Write then rename: a crash mid-write never leaves a truncated cache.
-        tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(payload, indent=2))
-        os.replace(tmp, self.path)
+        write_text_atomic(self.path, json.dumps(payload, indent=2))
 
     # -- lookups -------------------------------------------------------
     def get_record(self, gpu_key: str, op_name: str, shape_key: str) -> dict[str, Any] | None:
