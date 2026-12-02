@@ -54,6 +54,7 @@ ako = ["py.typed"]
 testpaths = ["tests"]
 # Tests import helpers from scripts/ (e.g. scripts.winnable_region).
 pythonpath = ["."]
+addopts = "-m 'not gpu'"
 markers = [
     "gpu: requires CUDA GPU",
     "slow: long-running benchmark",
