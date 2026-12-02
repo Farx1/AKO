@@ -249,8 +249,8 @@ python scripts/check_environment.py
 ```
 
 ```bash
-pytest -q -m "not gpu"    # 167 tests, no GPU required
-pytest -q -m gpu          # 24 tests, CUDA + Triton
+pytest -q                 # 176 tests, no GPU required (gpu tests excluded by default)
+pytest -q -m gpu          # 25 tests, CUDA + Triton
 ```
 
 ### Reproducing the measurements
