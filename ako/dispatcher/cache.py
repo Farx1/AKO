@@ -88,24 +88,23 @@ class KernelCache:
             self._entries = {}
             return
         try:
-            raw = json.loads(self.path.read_text())
-        except (json.JSONDecodeError, OSError) as exc:
-            # A corrupt cache must never break dispatch — start fresh, but keep the
-            # old file aside so the next save does not destroy it.
+            self._entries = self._migrate(json.loads(self.path.read_text()))
+        except (ValueError, OSError) as exc:
             logger.warning("Unreadable kernel cache %s (%s); starting empty", self.path, exc)
-            if isinstance(exc, json.JSONDecodeError):
+            if not isinstance(exc, OSError):
                 with contextlib.suppress(OSError):
                     os.replace(self.path, self.path.with_name(self.path.name + ".corrupt"))
             self._entries = {}
-            return
-        self._entries = self._migrate(raw)
 
     @staticmethod
-    def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
-        if raw.get("version") == CACHE_SCHEMA_VERSION:
-            return raw.get("entries", {})
-        # v1: the document itself is the entries map, values are kernel names.
-        return {k: v for k, v in raw.items() if k != "version" and isinstance(v, dict)}
+    def _migrate(raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(f"cache root is {type(raw).__name__}, expected object")
+        if "version" not in raw:
+            return {k: v for k, v in raw.items() if isinstance(v, dict)}
+        if raw["version"] != CACHE_SCHEMA_VERSION:
+            raise ValueError(f"unsupported cache version {raw['version']!r}")
+        return raw.get("entries", {})
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
