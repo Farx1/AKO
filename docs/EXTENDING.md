@@ -19,7 +19,7 @@ end-to-end example runs on CPU.
 class KernelEntry:
     op_name: str
     kernel_name: str
-    fn: KernelFn          # KernelFn = Callable[..., torch.Tensor]
+    fn: KernelFn  # KernelFn = Callable[..., torch.Tensor]
     backend: str
     priority: int = 0
 ```
@@ -300,7 +300,8 @@ Then launch it directly and compare against the reference:
 
 ```python
 import os
-os.environ["TRITON_INTERPRET"] = "1"   # before importing torch/triton
+
+os.environ["TRITON_INTERPRET"] = "1"  # before importing torch/triton
 
 import torch
 import triton
@@ -308,15 +309,22 @@ from ako.ops.rmsnorm_ref import rmsnorm_ref
 from ako.ops.rmsnorm_triton import _rmsnorm_kernel_impl
 from ako.validation.numerical import max_abs_error
 
-n_rows, hidden_dim = 3, 100            # not a power of two: exercises the masked tail
+n_rows, hidden_dim = 3, 100  # not a power of two: exercises the masked tail
 x = torch.randn(n_rows, hidden_dim)
 weight = torch.randn(hidden_dim)
 y = torch.empty_like(x)
 _rmsnorm_kernel_impl[(n_rows,)](
-    x, weight, y, n_rows, hidden_dim, 1e-6, x.stride(0), y.stride(0),
+    x,
+    weight,
+    y,
+    n_rows,
+    hidden_dim,
+    1e-6,
+    x.stride(0),
+    y.stride(0),
     BLOCK_SIZE=triton.next_power_of_2(hidden_dim),
 )
-print(max_abs_error(y, rmsnorm_ref(x, weight)))   # < 1e-5
+print(max_abs_error(y, rmsnorm_ref(x, weight)))  # < 1e-5
 ```
 
 This validates kernel *logic* — indexing, masking, pair offsets, dtype rounding.

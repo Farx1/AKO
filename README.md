@@ -55,7 +55,7 @@ import torch, ako
 x = torch.randn(8, 2048, 4096, dtype=torch.float16, device="cuda")
 w = torch.ones(4096, dtype=torch.float16, device="cuda")
 
-y = ako.rmsnorm(x, w)   # picks the best *correct* kernel for this shape+dtype
+y = ako.rmsnorm(x, w)  # picks the best *correct* kernel for this shape+dtype
 ```
 
 On the first call for a given `(operation, GPU, shape, dtype)`, AKO runs every
@@ -293,8 +293,8 @@ normed, residual = ako.rmsnorm_residual(x, residual, weight)
 
 # RoPE on (batch, seq_len, n_heads, head_dim)
 cos, sin = ako.build_rope_tables(2048, 128, device="cuda")
-q = ako.rope(q, cos, sin)                  # "neox" (HF LLaMA)
-q = ako.rope(q, cos, sin, "interleaved")   # GPT-J
+q = ako.rope(q, cos, sin)  # "neox" (HF LLaMA)
+q = ako.rope(q, cos, sin, "interleaved")  # GPT-J
 ```
 
 | Variable | Default | Role |
@@ -307,6 +307,7 @@ Load real weights after `pip install -e ".[hf]"` (the package is not on PyPI):
 
 ```python
 from ako.models import load_hf_model
+
 stack = load_hf_model("TinyLlama/TinyLlama-1.1B-Chat-v1.0", device="cuda")
 ```
 
