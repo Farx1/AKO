@@ -14,7 +14,7 @@ pre-commit install
 ```bash
 pre-commit run --all-files          # ruff lint + format, codespell, yaml, whitespace
 mypy                                # configured in pyproject.toml
-pytest -q -m "not gpu" --cov        # CPU suite, coverage gate in pyproject.toml
+pytest -q -m "not gpu" --cov        # CPU suite, coverage gate in pyproject.toml (plain `pytest -q` is equivalent)
 pytest -q -m gpu                    # needs CUDA + Triton, not run in CI
 ```
 
