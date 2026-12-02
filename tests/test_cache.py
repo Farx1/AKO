@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from ako.dispatcher.cache import CACHE_SCHEMA_VERSION, KernelCache
 
 
@@ -55,6 +57,21 @@ def test_corrupt_file_is_kept_aside_and_logged(tmp_path, caplog) -> None:
     cache.set("GPU_A", "rmsnorm", "shape", "rmsnorm_triton")
     assert KernelCache(path=path).get("GPU_A", "rmsnorm", "shape") == "rmsnorm_triton"
     assert [f.name for f in tmp_path.iterdir() if f.name.endswith(".tmp")] == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["[]", "null", json.dumps({"version": 3, "entries": {"GPU_A": {}}})],
+    ids=["list", "null", "version3"],
+)
+def test_valid_json_with_wrong_shape_is_kept_aside(tmp_path, caplog, content) -> None:
+    path = tmp_path / "cache.json"
+    path.write_text(content)
+    cache = KernelCache(path=path)
+    assert len(cache) == 0
+    assert "Unreadable kernel cache" in caplog.text
+    assert (tmp_path / "cache.json.corrupt").read_text() == content
+    assert not path.exists()
 
 
 def test_stats_track_hit_rate(tmp_path) -> None:
