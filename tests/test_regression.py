@@ -45,6 +45,18 @@ def test_incomplete_rows_ignored():
     assert compare_reports(report(*incomplete, good), report(*incomplete, good)) == []
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0, None, "abc"])
+def test_invalid_current_warns(bad):
+    warnings = compare_reports(report(row("float16", bad)), report(row("float16", 1.0)))
+    assert len(warnings) == 1
+    assert "Invalid" in warnings[0]
+
+
+@pytest.mark.parametrize("bad", [None, "abc", float("nan")])
+def test_invalid_baseline_ignored(bad):
+    assert compare_reports(report(row("float16", 1.0)), report(row("float16", bad))) == []
+
+
 def _write(tmp_path, payload):
     target = tmp_path / "base.json"
     target.write_text(json.dumps(payload))
