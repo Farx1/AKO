@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,15 @@ def _key(row: dict[str, Any]) -> tuple | None:
     return (tuple(row["shape"]), row["selected_kernel"], row.get("dtype"))
 
 
+def _valid_ms(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
 def compare_reports(
     current: dict[str, Any], baseline: dict[str, Any], *, rtol: float = 0.1
 ) -> list[str]:
@@ -34,6 +44,11 @@ def compare_reports(
             continue
         prev = base_map[key]["candidate_ms"]
         curr = row["candidate_ms"]
+        if not _valid_ms(prev):
+            continue
+        if not _valid_ms(curr):
+            warnings.append(f"Invalid candidate_ms on {key}: {curr!r}")
+            continue
         if prev > 0 and (curr - prev) / prev > rtol:
             warnings.append(f"Regression on {key}: {prev:.3f}ms -> {curr:.3f}ms")
     return warnings
