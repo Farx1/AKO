@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def load_baseline(path: str | Path) -> dict[str, Any]:
@@ -28,6 +33,13 @@ def compare_reports(
             continue
         prev = base_map[key]["candidate_ms"]
         curr = row["candidate_ms"]
-        if prev > 0 and (curr - prev) / prev > rtol:
+        if not (_is_number(prev) and _is_number(curr)):
+            continue
+        if not math.isfinite(prev) or prev <= 0:
+            continue
+        if not math.isfinite(curr) or curr < 0:
+            warnings.append(f"Invalid measurement on {key}: {curr}ms")
+            continue
+        if (curr - prev) / prev > rtol:
             warnings.append(f"Regression on {key}: {prev:.3f}ms -> {curr:.3f}ms")
     return warnings

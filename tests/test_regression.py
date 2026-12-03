@@ -39,3 +39,35 @@ def test_incomplete_rows_ignored():
         {"shape": [4, 8], "selected_kernel": "k"},
     ]
     assert compare_reports(report(*incomplete, good), report(*incomplete, good)) == []
+
+
+def test_nan_current_flagged():
+    assert (
+        len(compare_reports(report(row("float16", float("nan"))), report(row("float16", 1.0)))) == 1
+    )
+
+
+def test_inf_current_flagged():
+    assert (
+        len(compare_reports(report(row("float16", float("inf"))), report(row("float16", 1.0)))) == 1
+    )
+
+
+def test_negative_current_flagged():
+    assert len(compare_reports(report(row("float16", -1.0)), report(row("float16", 1.0)))) == 1
+
+
+def test_none_current_ignored():
+    assert compare_reports(report(row("float16", None)), report(row("float16", 1.0))) == []
+
+
+def test_none_baseline_ignored():
+    assert compare_reports(report(row("float16", 1.0)), report(row("float16", None))) == []
+
+
+def test_non_numeric_ignored():
+    assert compare_reports(report(row("float16", "abc")), report(row("float16", 1.0))) == []
+
+
+def test_nan_baseline_ignored():
+    assert compare_reports(report(row("float16", 1.0)), report(row("float16", float("nan")))) == []
