@@ -8,7 +8,7 @@ import pytest
 
 from ako.benchmark.report import BenchmarkReport, save_report
 from ako.dispatcher.hardware import get_device_info
-from ako.export.json_report import save_json_report, write_text_atomic
+from ako.export.json_report import load_json_report, save_json_report, write_text_atomic
 
 
 def _boom(*_args: object, **_kwargs: object) -> str:
@@ -60,3 +60,16 @@ def test_save_json_report_roundtrip(tmp_path: Path) -> None:
     save_json_report({"a": 1}, target)
     assert json.loads(target.read_text()) == {"a": 1}
     assert list(target.parent.glob("*.tmp")) == []
+
+
+def test_load_json_report_rejects_list_root(tmp_path: Path) -> None:
+    target = tmp_path / "report.json"
+    target.write_text("[]")
+    with pytest.raises(ValueError, match="root"):
+        load_json_report(target)
+
+
+def test_load_json_report_roundtrip(tmp_path: Path) -> None:
+    target = tmp_path / "report.json"
+    save_json_report({"a": 1}, target)
+    assert load_json_report(target) == {"a": 1}

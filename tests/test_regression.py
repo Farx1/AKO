@@ -1,4 +1,8 @@
-from ako.validation.regression import compare_reports
+import json
+
+import pytest
+
+from ako.validation.regression import compare_reports, load_baseline
 
 
 def row(dtype, ms, shape=(4, 8), kernel="k"):
@@ -39,3 +43,23 @@ def test_incomplete_rows_ignored():
         {"shape": [4, 8], "selected_kernel": "k"},
     ]
     assert compare_reports(report(*incomplete, good), report(*incomplete, good)) == []
+
+
+def _write(tmp_path, payload):
+    target = tmp_path / "base.json"
+    target.write_text(json.dumps(payload))
+    return target
+
+
+def test_load_baseline_rejects_list_root(tmp_path):
+    with pytest.raises(ValueError, match="root"):
+        load_baseline(_write(tmp_path, []))
+
+
+def test_load_baseline_rejects_string_comparisons(tmp_path):
+    with pytest.raises(ValueError, match="comparisons"):
+        load_baseline(_write(tmp_path, {"comparisons": "abc"}))
+
+
+def test_load_baseline_returns_valid_file(tmp_path):
+    assert load_baseline(_write(tmp_path, {"comparisons": []})) == {"comparisons": []}
