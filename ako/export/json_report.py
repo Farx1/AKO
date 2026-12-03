@@ -24,4 +24,7 @@ def save_json_report(data: dict[str, Any], path: str | Path) -> Path:
 
 
 def load_json_report(path: str | Path) -> dict[str, Any]:
-    return json.loads(Path(path).read_text())
+    raw = json.loads(Path(path).read_text())
+    if not isinstance(raw, dict):
+        raise ValueError(f"report root is {type(raw).__name__}, expected object")
+    return raw

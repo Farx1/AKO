@@ -8,7 +8,13 @@ from typing import Any
 
 
 def load_baseline(path: str | Path) -> dict[str, Any]:
-    return json.loads(Path(path).read_text())
+    raw = json.loads(Path(path).read_text())
+    if not isinstance(raw, dict):
+        raise ValueError(f"baseline root is {type(raw).__name__}, expected object")
+    comparisons = raw.get("comparisons", [])
+    if not isinstance(comparisons, list):
+        raise ValueError(f"baseline comparisons is {type(comparisons).__name__}, expected list")
+    return raw
 
 
 def _key(row: dict[str, Any]) -> tuple | None:
