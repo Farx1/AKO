@@ -61,17 +61,46 @@ def test_corrupt_file_is_kept_aside_and_logged(tmp_path, caplog) -> None:
 
 @pytest.mark.parametrize(
     "content",
-    ["[]", "null", json.dumps({"version": 3, "entries": {"GPU_A": {}}})],
-    ids=["list", "null", "version3"],
+    [
+        "[]",
+        "null",
+        json.dumps({"version": 3, "entries": {"GPU_A": {}}}),
+        json.dumps({"version": CACHE_SCHEMA_VERSION, "entries": []}),
+        json.dumps({"version": CACHE_SCHEMA_VERSION, "entries": {"GPU": []}}),
+        json.dumps({"version": CACHE_SCHEMA_VERSION, "entries": {"GPU": {"rmsnorm": "x"}}}),
+        json.dumps({"GPU": {"rmsnorm": "x"}}),
+    ],
+    ids=[
+        "list",
+        "null",
+        "version3",
+        "entries_list",
+        "gpu_level_list",
+        "op_level_str",
+        "legacy_op_not_dict",
+    ],
 )
 def test_valid_json_with_wrong_shape_is_kept_aside(tmp_path, caplog, content) -> None:
     path = tmp_path / "cache.json"
     path.write_text(content)
     cache = KernelCache(path=path)
     assert len(cache) == 0
+    assert cache.get("GPU", "rmsnorm", "shape") is None
     assert "Unreadable kernel cache" in caplog.text
     assert (tmp_path / "cache.json.corrupt").read_text() == content
     assert not path.exists()
+
+
+def test_valid_current_schema_loads_intact(tmp_path) -> None:
+    path = tmp_path / "cache.json"
+    entries = {
+        "GPU": {"rmsnorm": {"a": "rmsnorm_triton", "b": {"kernel": "rmsnorm_ref", "speedup": 1.5}}}
+    }
+    path.write_text(json.dumps({"version": CACHE_SCHEMA_VERSION, "entries": entries}))
+    cache = KernelCache(path=path)
+    assert cache.get("GPU", "rmsnorm", "a") == "rmsnorm_triton"
+    assert cache.get_record("GPU", "rmsnorm", "b") == {"kernel": "rmsnorm_ref", "speedup": 1.5}
+    assert not (tmp_path / "cache.json.corrupt").exists()
 
 
 def test_stats_track_hit_rate(tmp_path) -> None:
