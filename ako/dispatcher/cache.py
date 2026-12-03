@@ -103,10 +103,34 @@ class KernelCache:
         if not isinstance(raw, dict):
             raise ValueError(f"cache root is {type(raw).__name__}, expected object")
         if "version" not in raw:
-            return {k: v for k, v in raw.items() if isinstance(v, dict)}
-        if raw["version"] != CACHE_SCHEMA_VERSION:
+            entries = {k: v for k, v in raw.items() if isinstance(v, dict)}
+        elif raw["version"] != CACHE_SCHEMA_VERSION:
             raise ValueError(f"unsupported cache version {raw['version']!r}")
-        return raw.get("entries", {})
+        else:
+            entries = raw.get("entries", {})
+        KernelCache._check_entries(entries)
+        return entries
+
+    @staticmethod
+    def _check_entries(entries: Any) -> None:
+        if not isinstance(entries, dict):
+            raise ValueError(f"cache entries is {type(entries).__name__}, expected object")
+        for gpu_key, ops in entries.items():
+            if not isinstance(ops, dict):
+                raise ValueError(
+                    f"cache level {gpu_key!r} is {type(ops).__name__}, expected object"
+                )
+            for op_name, shapes in ops.items():
+                if not isinstance(shapes, dict):
+                    raise ValueError(
+                        f"cache level {gpu_key!r}/{op_name!r} is {type(shapes).__name__}, expected object"
+                    )
+                for shape_key, entry in shapes.items():
+                    if not isinstance(entry, (str, dict)):
+                        raise ValueError(
+                            f"cache entry {gpu_key!r}/{op_name!r}/{shape_key!r} is "
+                            f"{type(entry).__name__}, expected str or object"
+                        )
 
     def save(self) -> None:
         payload = {"version": CACHE_SCHEMA_VERSION, "entries": self._entries}
