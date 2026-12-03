@@ -11,13 +11,20 @@ def load_baseline(path: str | Path) -> dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 
-def compare_reports(current: dict[str, Any], baseline: dict[str, Any], *, rtol: float = 0.1) -> list[str]:
-    """Return list of regression warnings comparing latency reports."""
+def _key(row: dict[str, Any]) -> tuple | None:
+    if "shape" not in row or "selected_kernel" not in row or "candidate_ms" not in row:
+        return None
+    return (tuple(row["shape"]), row["selected_kernel"], row.get("dtype"))
+
+
+def compare_reports(
+    current: dict[str, Any], baseline: dict[str, Any], *, rtol: float = 0.1
+) -> list[str]:
     warnings: list[str] = []
-    base_map = {(tuple(c["shape"]), c["selected_kernel"]): c for c in baseline.get("comparisons", [])}
+    base_map = {k: c for c in baseline.get("comparisons", []) if (k := _key(c)) is not None}
     for row in current.get("comparisons", []):
-        key = (tuple(row["shape"]), row["selected_kernel"])
-        if key not in base_map:
+        key = _key(row)
+        if key is None or key not in base_map:
             continue
         prev = base_map[key]["candidate_ms"]
         curr = row["candidate_ms"]
