@@ -228,3 +228,17 @@ def test_device_info_cpu() -> None:
     info = get_device_info(torch.device("cpu"))
     assert info.device_type == "cpu"
     assert info.compute_backend == "cpu"
+
+
+def test_select_entry_survives_unwritable_cache(tmp_path, monkeypatch) -> None:
+    def deny_write(path, text):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr("ako.dispatcher.cache.write_text_atomic", deny_write)
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "fast", rmsnorm_ref, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+    result = selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
+    assert result.entry.kernel_name in ("rmsnorm_ref", "fast")
