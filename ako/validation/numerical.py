@@ -33,6 +33,8 @@ def _wide(a: torch.Tensor, b: torch.Tensor) -> torch.dtype:
 
 
 def max_abs_error(a: torch.Tensor, b: torch.Tensor) -> float:
+    if a.shape != b.shape:
+        raise ValueError(f"Shape mismatch: {tuple(a.shape)} vs {tuple(b.shape)}")
     dt = _wide(a, b)
     return (a.to(dt) - b.to(dt)).abs().max().item()
 

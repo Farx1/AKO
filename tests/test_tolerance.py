@@ -15,7 +15,13 @@ from ako.dispatcher.cache import KernelCache
 from ako.dispatcher.registry import KernelEntry, KernelRegistry
 from ako.dispatcher.selector import KernelSelector
 from ako.ops.rmsnorm_ref import rmsnorm_ref
-from ako.validation.numerical import error_budget, error_in_ulps, max_abs_error, ulp
+from ako.validation.numerical import (
+    error_budget,
+    error_in_ulps,
+    max_abs_error,
+    max_abs_error_any,
+    ulp,
+)
 
 
 def test_ulp_matches_binade_spacing() -> None:
@@ -25,6 +31,20 @@ def test_ulp_matches_binade_spacing() -> None:
     # fp16 keeps 11: in [4, 8) the spacing is 2^2 * 2^-10.
     assert ulp(torch.float16, 5.19) == pytest.approx(0.00390625)
     assert ulp(torch.float32, 5.19) == pytest.approx(2**2 * 2**-23)
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        (torch.zeros(1, 4, 8), torch.zeros(4, 8)),
+        (torch.zeros(4, 8), torch.zeros(8)),
+        ([torch.zeros(2), torch.zeros(3, 3)], [torch.zeros(2), torch.zeros(3)]),
+        ([[torch.zeros(2, 2)]], [[torch.zeros(4)]]),
+    ],
+)
+def test_max_abs_error_any_rejects_shape_mismatch(a, b) -> None:
+    with pytest.raises(ValueError, match="Shape mismatch"):
+        max_abs_error_any(a, b)
 
 
 def test_ulp_handles_zero() -> None:

@@ -97,9 +97,7 @@ def make_inputs(
         a, b = a.to(dtype), b.to(dtype)
         bias = None
         if prob.bias:
-            bias = (
-                torch.randn(prob.n, generator=gen, dtype=torch.float32) * scale
-            ).to(dtype)
+            bias = (torch.randn(prob.n, generator=gen, dtype=torch.float32) * scale).to(dtype)
     a, b = a.to(device), b.to(device)
     if bias is not None:
         bias = bias.to(device)
@@ -200,25 +198,58 @@ def check_case(
         out = fn(a, b, bias)
     except Exception as exc:
         name = type(exc).__name__
-        if "out of memory" in str(exc).lower() or name in {"OutOfMemoryError", "cudaErrorMemoryAllocation"}:
+        if "out of memory" in str(exc).lower() or name in {
+            "OutOfMemoryError",
+            "cudaErrorMemoryAllocation",
+        }:
             return MagnitudeCase(
-                target_abs_c, scale, zeros, seed, "oom", reason=f"{name}: {exc}",
+                target_abs_c,
+                scale,
+                zeros,
+                seed,
+                "oom",
+                reason=f"{name}: {exc}",
                 ref_abs_c=ref_abs,
             )
         return MagnitudeCase(
-            target_abs_c, scale, zeros, seed, "compile_error", reason=f"{name}: {exc}",
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "compile_error",
+            reason=f"{name}: {exc}",
             ref_abs_c=ref_abs,
         )
     if not isinstance(out, torch.Tensor):
         return MagnitudeCase(
-            target_abs_c, scale, zeros, seed, "incorrect",
-            reason=f"kernel returned {type(out)!r}", ref_abs_c=ref_abs,
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "incorrect",
+            reason=f"kernel returned {type(out)!r}",
+            ref_abs_c=ref_abs,
+        )
+    if out.shape != ref.shape:
+        return MagnitudeCase(
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "incorrect",
+            reason=f"kernel returned shape {tuple(out.shape)}, expected {tuple(ref.shape)}",
+            ref_abs_c=ref_abs,
         )
     out_f = out.float()
     if not _finite(out_f):
         return MagnitudeCase(
-            target_abs_c, scale, zeros, seed, "nan",
-            reason="candidate produced NaN/Inf", ref_abs_c=ref_abs,
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "nan",
+            reason="candidate produced NaN/Inf",
+            ref_abs_c=ref_abs,
         )
     stored = ref.to(out.dtype)
     err = max_abs_error(stored, out)
