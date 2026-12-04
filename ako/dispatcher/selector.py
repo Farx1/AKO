@@ -214,7 +214,7 @@ class KernelSelector:
         device_info = get_device_info(x.device)
         record = self.cache.get_record(device_info.cache_key, op_name, key)
         if record:
-            entry = self.registry.get(op_name, record["kernel"])
+            entry = self.registry.get(op_name, record.get("kernel"))
             if entry is not None:
                 return SelectionResult(
                     op_name,
