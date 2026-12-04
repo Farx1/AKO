@@ -67,8 +67,12 @@ def model_config_from_hf(hf_config: Any) -> ModelConfig:
     if hidden_dim is None or n_heads is None:
         raise UnsupportedCheckpoint("Config is missing hidden_size / num_attention_heads")
 
-    if _attr(hf_config, "attention_bias", False):
-        raise UnsupportedCheckpoint("Attention projections with bias are not supported")
+    if _attr(hf_config, "attention_bias", False) or _attr(hf_config, "mlp_bias", False):
+        raise UnsupportedCheckpoint("Attention or MLP projections with bias are not supported")
+
+    hidden_act = _attr(hf_config, "hidden_act", "silu")
+    if hidden_act != "silu":
+        raise UnsupportedCheckpoint(f"hidden_act {hidden_act!r} is not supported, only silu")
 
     rope = _rope_parameters(hf_config)
     if rope.get("rope_type", "default") != "default":
@@ -205,7 +209,5 @@ def load_hf_model(
     revision: str | None = None,
 ) -> DecoderStack:
     """Download a LLaMA-family checkpoint and load it into one AKO stack."""
-    stacks = load_hf_stacks(
-        model_id, (backend,), device=device, dtype=dtype, revision=revision
-    )
+    stacks = load_hf_stacks(model_id, (backend,), device=device, dtype=dtype, revision=revision)
     return stacks[backend]

@@ -65,6 +65,16 @@ def test_rejects_unsupported_checkpoints() -> None:
         model_config_from_hf(_hf_config(rope_scaling={"rope_type": "linear", "factor": 2.0}))
 
 
+def test_rejects_mlp_bias() -> None:
+    with pytest.raises(UnsupportedCheckpoint, match="bias"):
+        model_config_from_hf(_hf_config(mlp_bias=True))
+
+
+def test_rejects_non_silu_activation() -> None:
+    with pytest.raises(UnsupportedCheckpoint, match="hidden_act"):
+        model_config_from_hf(_hf_config(hidden_act="gelu"))
+
+
 def test_remap_accepts_causal_lm_prefix(hf_model: LlamaModel) -> None:
     config = model_config_from_hf(_hf_config())
     prefixed = {f"model.{k}": v for k, v in hf_model.state_dict().items()}
