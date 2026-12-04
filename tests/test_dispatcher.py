@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -160,6 +161,37 @@ def test_selection_is_cached_and_reused(tmp_path) -> None:
     assert second.from_cache
     assert second.entry.kernel_name == first.entry.kernel_name
     assert selector.cache.stats().hits == 1
+
+
+def _write_kernelless_cache(tmp_path, x, weight) -> None:
+    gpu = get_device_info(x.device).cache_key
+    leaf = {"speedup": 1.5}
+    entries = {gpu: {"rmsnorm": {shape_key((x, weight)): leaf}}}
+    (tmp_path / "cache.json").write_text(json.dumps({"version": 2, "entries": entries}))
+
+
+def test_select_entry_ignores_cache_leaf_without_kernel(tmp_path) -> None:
+    x, weight = torch.randn(2, 8, 32), torch.ones(32)
+    _write_kernelless_cache(tmp_path, x, weight)
+    selector = _selector(tmp_path, _registry_with(_baseline()), auto_tune=False)
+
+    result = selector.select_entry("rmsnorm", x, weight)
+
+    assert result.source == "default"
+
+
+def test_select_entry_benchmarks_past_cache_leaf_without_kernel(tmp_path) -> None:
+    x, weight = torch.randn(2, 8, 32), torch.ones(32)
+    _write_kernelless_cache(tmp_path, x, weight)
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "alt", rmsnorm_ref, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry("rmsnorm", x, weight)
+
+    assert result.source == "benchmark"
 
 
 def test_select_memoizes_hot_path(tmp_path) -> None:
