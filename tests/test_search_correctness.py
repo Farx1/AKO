@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+import pytest
 import torch
 
 from ako.search.builders import drop_last_k_block, torch_eager
@@ -86,6 +87,20 @@ def test_wrong_kernel_is_rejected() -> None:
     result = check(wrong, prob, device="cpu")
     assert result.verdict == "incorrect"
     assert result.max_abs_err is not None and result.max_abs_err > 0
+
+
+@pytest.mark.parametrize("reshape", [lambda out: out.T, lambda out: out.reshape(-1)])
+def test_wrong_shape_kernel_is_incorrect_not_an_exception(reshape) -> None:
+    prob = _prob(m=4, n=8)
+
+    def misshaped(
+        a: torch.Tensor, b: torch.Tensor, bias: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        return reshape(torch.zeros(a.shape[0], b.shape[1], dtype=a.dtype, device=a.device))
+
+    result = check(misshaped, prob, device="cpu")
+    assert result.verdict == "incorrect"
+    assert all(c.verdict == "incorrect" and "shape" in c.reason for c in result.magnitudes)
 
 
 def test_nan_kernel_yields_nan_not_an_exception() -> None:
