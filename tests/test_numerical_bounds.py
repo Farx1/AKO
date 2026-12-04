@@ -21,7 +21,13 @@ from ako.dispatcher.selector import KernelSelector
 from ako.ops._registry import register_all
 from ako.ops.rmsnorm_ref import rmsnorm_ref
 from ako.ops.rope_ref import build_rope_tables, rope_ref
-from ako.validation.numerical import error_budget, max_abs_error_any
+from ako.validation.numerical import (
+    error_budget,
+    error_in_ulps,
+    max_abs_error,
+    max_abs_error_any,
+    max_rel_error,
+)
 
 U32 = 2.0**-24
 UNIT_ROUNDOFF = {torch.float16: 2.0**-11, torch.bfloat16: 2.0**-8, torch.float32: U32}
@@ -212,5 +218,13 @@ def test_selected_kernel_always_passes_gate(tmp_path_factory, errors: list[float
     )
     chosen = selector.select_entry("rmsnorm", x, w)
     assert max_abs_error_any(ref, chosen.entry.fn(x, w)) <= budget
-    if min(errors) <= 0.5:  # a correct fast candidate exists: the gate must not hide it
+    if min(errors) <= 0.5:
         assert chosen.entry.kernel_name != "ref"
+
+
+def test_fp64_difference_is_not_truncated_to_fp32() -> None:
+    a = torch.tensor([1.0], dtype=torch.float64)
+    b = a + 1e-9
+    assert max_abs_error(a, b) == pytest.approx(1e-9, rel=1e-3)
+    assert max_rel_error(a, b) > 0
+    assert error_in_ulps(a, b) > 0

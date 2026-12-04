@@ -28,8 +28,13 @@ DTYPE_RTOL: dict[torch.dtype, float] = {
 DEFAULT_ATOL = 1e-5
 
 
+def _wide(a: torch.Tensor, b: torch.Tensor) -> torch.dtype:
+    return torch.promote_types(torch.promote_types(a.dtype, b.dtype), torch.float32)
+
+
 def max_abs_error(a: torch.Tensor, b: torch.Tensor) -> float:
-    return (a.float() - b.float()).abs().max().item()
+    dt = _wide(a, b)
+    return (a.to(dt) - b.to(dt)).abs().max().item()
 
 
 def max_abs_error_any(a: Any, b: Any) -> float:
@@ -51,8 +56,8 @@ def max_abs_error_any(a: Any, b: Any) -> float:
 
 
 def max_rel_error(a: torch.Tensor, b: torch.Tensor, eps: float = 1e-8) -> float:
-    denom = a.float().abs().clamp_min(eps)
-    return ((a.float() - b.float()).abs() / denom).max().item()
+    dt = _wide(a, b)
+    return ((a.to(dt) - b.to(dt)).abs() / a.to(dt).abs().clamp_min(eps)).max().item()
 
 
 def assert_close(
