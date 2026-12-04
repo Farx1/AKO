@@ -167,7 +167,12 @@ class KernelCache:
         record.update({k: v for k, v in metrics.items() if v is not None})
         self._entries.setdefault(gpu_key, {}).setdefault(op_name, {})[shape_key] = record
         if self.autosave:
-            self.save()
+            try:
+                self.save()
+            except OSError as exc:
+                logger.warning(
+                    "Cannot persist kernel cache %s (%s); keeping in-memory entry", self.path, exc
+                )
 
     def clear(self) -> None:
         """Drop every entry (and the file on disk when autosave is on)."""

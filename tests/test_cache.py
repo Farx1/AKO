@@ -123,3 +123,22 @@ def test_clear(tmp_path) -> None:
     cache.clear()
     assert len(cache) == 0
     assert KernelCache(path=tmp_path / "cache.json").get("GPU_A", "rmsnorm", "shape") is None
+
+
+def _deny_write(path, text):
+    raise PermissionError("read-only")
+
+
+def test_set_survives_autosave_failure(tmp_path, monkeypatch, caplog) -> None:
+    monkeypatch.setattr("ako.dispatcher.cache.write_text_atomic", _deny_write)
+    cache = KernelCache(path=tmp_path / "cache.json", autosave=True)
+    cache.set("GPU_A", "rmsnorm", "shape", "rmsnorm_triton")
+    assert cache.get("GPU_A", "rmsnorm", "shape") == "rmsnorm_triton"
+    assert "Cannot persist kernel cache" in caplog.text
+
+
+def test_save_still_raises_on_write_failure(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("ako.dispatcher.cache.write_text_atomic", _deny_write)
+    cache = KernelCache(path=tmp_path / "cache.json")
+    with pytest.raises(PermissionError):
+        cache.save()
