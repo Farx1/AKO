@@ -271,6 +271,8 @@ def crossover_batch(adaptive: PolicyResult, fixed: PolicyResult) -> int | None:
     each shape. This is the amortization point the paper reasons about in §6 —
     ``None`` means it never catches up over the trace.
     """
+    if adaptive.failed or fixed.failed:
+        return None
     for index, (a, f) in enumerate(zip(adaptive.cumulative_ms, fixed.cumulative_ms)):
         if a < f:
             return index
