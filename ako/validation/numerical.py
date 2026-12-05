@@ -32,9 +32,13 @@ def _wide(a: torch.Tensor, b: torch.Tensor) -> torch.dtype:
     return torch.promote_types(torch.promote_types(a.dtype, b.dtype), torch.float32)
 
 
+def _max_or_zero(t: torch.Tensor) -> float:
+    return t.max().item() if t.numel() else 0.0
+
+
 def max_abs_error(a: torch.Tensor, b: torch.Tensor) -> float:
     dt = _wide(a, b)
-    return (a.to(dt) - b.to(dt)).abs().max().item()
+    return _max_or_zero((a.to(dt) - b.to(dt)).abs())
 
 
 def max_abs_error_any(a: Any, b: Any) -> float:
@@ -57,7 +61,7 @@ def max_abs_error_any(a: Any, b: Any) -> float:
 
 def max_rel_error(a: torch.Tensor, b: torch.Tensor, eps: float = 1e-8) -> float:
     dt = _wide(a, b)
-    return ((a.to(dt) - b.to(dt)).abs() / a.to(dt).abs().clamp_min(eps)).max().item()
+    return _max_or_zero((a.to(dt) - b.to(dt)).abs() / a.to(dt).abs().clamp_min(eps))
 
 
 def assert_close(
@@ -72,7 +76,7 @@ def assert_close(
 
 def _max_magnitude(reference: Any) -> tuple[float, torch.dtype]:
     if isinstance(reference, torch.Tensor):
-        return reference.float().abs().max().item(), reference.dtype
+        return _max_or_zero(reference.float().abs()), reference.dtype
     if isinstance(reference, Sequence) and reference:
         magnitudes, dtypes = zip(*(_max_magnitude(item) for item in reference))
         return max(magnitudes), dtypes[0]
