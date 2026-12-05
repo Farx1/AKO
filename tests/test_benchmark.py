@@ -22,6 +22,16 @@ def test_bench_op_cpu() -> None:
     assert result.latency_p95_ms >= result.latency_p50_ms
 
 
+@pytest.mark.parametrize(
+    "use_args, options",
+    [(True, {"repeats": 0}), (True, {"inner": 0}), (False, {})],
+)
+def test_bench_op_rejects_invalid_inputs(use_args: bool, options: dict[str, int]) -> None:
+    args = (torch.randn(4, 64, 128), torch.ones(128)) if use_args else ()
+    with pytest.raises(ValueError):
+        bench_op(rmsnorm_ref, args, warmup=1, **options)
+
+
 def test_bench_op_passes_call_kwargs() -> None:
     x = torch.randn(1, 8, 2, 16)
     cos, sin = build_rope_tables(8, 16)

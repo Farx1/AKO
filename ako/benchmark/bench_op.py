@@ -244,6 +244,12 @@ def bench_op(
     Returns:
         Latency statistics, per single call.
     """
+    if not args:
+        raise ValueError("args must contain at least one tensor")
+    if repeats < 1:
+        raise ValueError(f"repeats must be >= 1, got {repeats}")
+    if inner is not None and inner < 1:
+        raise ValueError(f"inner must be >= 1, got {inner}")
     x = args[0]
     assert isinstance(x, torch.Tensor)
     kwargs = call_kwargs or {}
