@@ -64,8 +64,13 @@ def model_config_from_hf(hf_config: Any) -> ModelConfig:
     """
     hidden_dim = _attr(hf_config, "hidden_size")
     n_heads = _attr(hf_config, "num_attention_heads")
-    if hidden_dim is None or n_heads is None:
-        raise UnsupportedCheckpoint("Config is missing hidden_size / num_attention_heads")
+    n_layers = _attr(hf_config, "num_hidden_layers")
+    intermediate_dim = _attr(hf_config, "intermediate_size")
+    if hidden_dim is None or not n_heads or n_layers is None or intermediate_dim is None:
+        raise UnsupportedCheckpoint(
+            "Config is missing or has invalid hidden_size / num_attention_heads"
+            " / num_hidden_layers / intermediate_size"
+        )
 
     if _attr(hf_config, "attention_bias", False) or _attr(hf_config, "mlp_bias", False):
         raise UnsupportedCheckpoint("Attention or MLP projections with bias are not supported")
@@ -86,10 +91,10 @@ def model_config_from_hf(hf_config: Any) -> ModelConfig:
 
     return ModelConfig(
         hidden_dim=hidden_dim,
-        n_layers=_attr(hf_config, "num_hidden_layers"),
+        n_layers=n_layers,
         n_heads=n_heads,
         n_kv_heads=_attr(hf_config, "num_key_value_heads") or n_heads,
-        intermediate_dim=_attr(hf_config, "intermediate_size"),
+        intermediate_dim=intermediate_dim,
         max_seq_len=_attr(hf_config, "max_position_embeddings", 2048),
         rope_base=float(rope.get("rope_theta", 10000.0)),
         rope_style="neox",

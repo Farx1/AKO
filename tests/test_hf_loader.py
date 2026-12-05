@@ -9,6 +9,8 @@ checkpoint depends on.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 import torch
 
@@ -68,6 +70,24 @@ def test_rejects_unsupported_checkpoints() -> None:
 def test_rejects_mlp_bias() -> None:
     with pytest.raises(UnsupportedCheckpoint, match="bias"):
         model_config_from_hf(_hf_config(mlp_bias=True))
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        {"num_hidden_layers": None},
+        {"intermediate_size": None},
+        {"num_attention_heads": 0},
+    ],
+)
+def test_rejects_missing_or_invalid_dimensions(missing: dict) -> None:
+    params = dict(hidden_size=32, num_attention_heads=4, num_hidden_layers=2, intermediate_size=64)
+    params.update(missing)
+    for key, value in missing.items():
+        if value is None:
+            del params[key]
+    with pytest.raises(UnsupportedCheckpoint, match="missing"):
+        model_config_from_hf(SimpleNamespace(**params))
 
 
 def test_rejects_non_silu_activation() -> None:
