@@ -28,6 +28,7 @@ from ako.validation.numerical import (
     max_abs_error,
     max_abs_error_any,
     max_rel_error,
+    _max_magnitude,
 )
 
 U32 = 2.0**-24
@@ -37,6 +38,15 @@ UNIT_ROUNDOFF = {torch.float16: 2.0**-11, torch.bfloat16: 2.0**-8, torch.float32
 SETTINGS = settings(max_examples=25, deadline=None, derandomize=True)
 widths = st.integers(min_value=3, max_value=5000).filter(lambda n: n & (n - 1) != 0)
 seeds = st.integers(0, 2**16)
+
+
+@pytest.mark.parametrize("nan_first", [False, True])
+def test_nan_in_any_output_position_is_seen(nan_first: bool) -> None:
+    x = torch.ones(4)
+    nan_t = torch.full((4,), float("nan"))
+    candidate = (nan_t, x) if nan_first else (x, nan_t)
+    assert math.isnan(max_abs_error_any((x, x), candidate))
+    assert math.isnan(_max_magnitude(candidate)[0])
 
 
 def gamma(k: int, u: float = U32) -> float:

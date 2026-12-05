@@ -11,7 +11,7 @@ magnitude of the reference output.
 from __future__ import annotations
 
 import math
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
 import torch
 
@@ -36,6 +36,11 @@ def _max_or_zero(t: torch.Tensor) -> float:
     return t.max().item() if t.numel() else 0.0
 
 
+def _nan_max(values: Iterable[float]) -> float:
+    values = list(values)
+    return math.nan if any(map(math.isnan, values)) else max(values)
+
+
 def max_abs_error(a: torch.Tensor, b: torch.Tensor) -> float:
     dt = _wide(a, b)
     return _max_or_zero((a.to(dt) - b.to(dt)).abs())
@@ -55,7 +60,7 @@ def max_abs_error_any(a: Any, b: Any) -> float:
             raise ValueError(f"Output arity mismatch: {len(a)} vs {len(b)}")
         if not a:
             return 0.0
-        return max(max_abs_error_any(x, y) for x, y in zip(a, b))
+        return _nan_max(max_abs_error_any(x, y) for x, y in zip(a, b))
     raise TypeError(f"Cannot compare outputs of types {type(a)!r} and {type(b)!r}")
 
 
@@ -79,7 +84,7 @@ def _max_magnitude(reference: Any) -> tuple[float, torch.dtype]:
         return _max_or_zero(reference.float().abs()), reference.dtype
     if isinstance(reference, Sequence) and reference:
         magnitudes, dtypes = zip(*(_max_magnitude(item) for item in reference))
-        return max(magnitudes), dtypes[0]
+        return _nan_max(magnitudes), dtypes[0]
     raise TypeError(f"Cannot measure magnitude of {type(reference)!r}")
 
 
