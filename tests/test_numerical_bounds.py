@@ -22,6 +22,7 @@ from ako.ops._registry import register_all
 from ako.ops.rmsnorm_ref import rmsnorm_ref
 from ako.ops.rope_ref import build_rope_tables, rope_ref
 from ako.validation.numerical import (
+    DEFAULT_ATOL,
     error_budget,
     error_in_ulps,
     max_abs_error,
@@ -228,3 +229,26 @@ def test_fp64_difference_is_not_truncated_to_fp32() -> None:
     assert max_abs_error(a, b) == pytest.approx(1e-9, rel=1e-3)
     assert max_rel_error(a, b) > 0
     assert error_in_ulps(a, b) > 0
+
+
+def test_empty_tensor_error_budget_and_errors() -> None:
+    e = torch.empty(0, 8)
+    assert error_budget(e) == DEFAULT_ATOL
+    assert max_abs_error(e, e) == 0.0
+    assert max_rel_error(e, e) == 0.0
+    assert error_in_ulps(e, e) == 0.0
+
+
+def test_select_entry_on_empty_batch_cold_cache(tmp_path) -> None:
+    registry = KernelRegistry()
+    registry.register(KernelEntry("op", "ref", lambda x: x * 1, backend="pytorch", priority=10))
+    registry.register(KernelEntry("op", "fast", lambda x: x * 1, backend="custom", priority=5))
+    selector = KernelSelector(
+        registry=registry,
+        cache=KernelCache(path=tmp_path / "cache.json"),
+        warmup=1,
+        repeats=3,
+        allow_cpu_tuning=True,
+    )
+    chosen = selector.select_entry("op", torch.randn(0, 8))
+    assert chosen.max_error == 0.0
