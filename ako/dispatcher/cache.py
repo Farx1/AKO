@@ -166,6 +166,9 @@ class KernelCache:
         }
         record.update({k: v for k, v in metrics.items() if v is not None})
         self._entries.setdefault(gpu_key, {}).setdefault(op_name, {})[shape_key] = record
+        self._autosave()
+
+    def _autosave(self) -> None:
         if self.autosave:
             try:
                 self.save()
@@ -175,12 +178,10 @@ class KernelCache:
                 )
 
     def clear(self) -> None:
-        """Drop every entry (and the file on disk when autosave is on)."""
         self._entries = {}
         self._hits = 0
         self._misses = 0
-        if self.autosave:
-            self.save()
+        self._autosave()
 
     # -- introspection -------------------------------------------------
     def stats(self) -> CacheStats:

@@ -137,6 +137,19 @@ def test_set_survives_autosave_failure(tmp_path, monkeypatch, caplog) -> None:
     assert "Cannot persist kernel cache" in caplog.text
 
 
+def test_clear_survives_autosave_failure(tmp_path, monkeypatch, caplog) -> None:
+    cache = KernelCache(path=tmp_path / "cache.json", autosave=True)
+    cache.set("GPU_A", "rmsnorm", "shape", "rmsnorm_triton")
+    cache.get("GPU_A", "rmsnorm", "shape")
+    cache.get("GPU_A", "rmsnorm", "other")
+    monkeypatch.setattr("ako.dispatcher.cache.write_text_atomic", _deny_write)
+    cache.clear()
+    assert len(cache) == 0
+    assert cache.stats().hits == 0
+    assert cache.stats().misses == 0
+    assert "Cannot persist kernel cache" in caplog.text
+
+
 def test_save_still_raises_on_write_failure(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("ako.dispatcher.cache.write_text_atomic", _deny_write)
     cache = KernelCache(path=tmp_path / "cache.json")
