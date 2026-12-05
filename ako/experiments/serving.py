@@ -228,14 +228,18 @@ def run_policy(
     with torch.inference_mode():
         for _ in range(warmup_batches):
             if batches:
-                serve_batch(
-                    model,
-                    batches[0],
-                    hidden_dim=config.hidden_dim,
-                    device=device,
-                    dtype=dtype,
-                    new_cache=stack.new_kv_cache,
-                )
+                try:
+                    serve_batch(
+                        model,
+                        batches[0],
+                        hidden_dim=config.hidden_dim,
+                        device=device,
+                        dtype=dtype,
+                        new_cache=stack.new_kv_cache,
+                    )
+                except Exception as exc:
+                    result.failed = f"{type(exc).__name__}: {exc}"
+                    return result
 
         cumulative = 0.0
         for batch in batches:
