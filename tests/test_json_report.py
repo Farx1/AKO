@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,41 @@ def test_write_text_atomic_cleans_tmp_when_replace_fails(
         write_text_atomic(target, "new")
     assert target.read_text() == "old"
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_write_text_atomic_threads_never_share_tmp_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "out.json"
+    real_replace = os.replace
+    lock = threading.Lock()
+    seen: list[tuple[int, str]] = []
+
+    def recording_replace(src: str | Path, dst: str | Path) -> None:
+        with lock:
+            seen.append((threading.get_ident(), Path(src).name))
+            real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", recording_replace)
+
+    def worker() -> None:
+        for i in range(50):
+            write_text_atomic(target, json.dumps({"i": i}))
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(seen) == 200
+    owners: dict[str, set[int]] = {}
+    for ident, name in seen:
+        owners.setdefault(name, set()).add(ident)
+    assert len(owners) == 4
+    assert all(len(idents) == 1 for idents in owners.values())
+    assert list(tmp_path.glob("*.tmp")) == []
+    assert "i" in json.loads(target.read_text())
 
 
 def test_save_json_report_roundtrip(tmp_path: Path) -> None:
