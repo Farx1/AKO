@@ -88,6 +88,25 @@ def test_wrong_kernel_is_rejected() -> None:
     assert result.max_abs_err is not None and result.max_abs_err > 0
 
 
+def test_check_incorrect_reports_failing_case_budget() -> None:
+    prob = _prob(m=8, n=64, k=64, act="none", bias=False)
+    reference = torch_eager(prob)
+
+    def drifted(a: torch.Tensor, b: torch.Tensor, bias: torch.Tensor | None = None) -> torch.Tensor:
+        return reference(a, b, bias) * (1 + 5e-7) + 1e-3
+
+    result = check(drifted, prob, device="cpu")
+    assert result.verdict == "incorrect"
+    assert result.max_abs_err is not None and result.budget is not None
+    assert result.max_abs_err > result.budget
+
+
+def test_check_zero_tol_scale_does_not_divide_by_budget() -> None:
+    prob = _prob()
+    result = check(torch_eager(prob), prob, device="cpu", tol_scale=0)
+    assert result.budget is not None
+
+
 def test_nan_kernel_yields_nan_not_an_exception() -> None:
     prob = _prob()
 

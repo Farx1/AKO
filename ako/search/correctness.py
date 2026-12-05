@@ -97,9 +97,7 @@ def make_inputs(
         a, b = a.to(dtype), b.to(dtype)
         bias = None
         if prob.bias:
-            bias = (
-                torch.randn(prob.n, generator=gen, dtype=torch.float32) * scale
-            ).to(dtype)
+            bias = (torch.randn(prob.n, generator=gen, dtype=torch.float32) * scale).to(dtype)
     a, b = a.to(device), b.to(device)
     if bias is not None:
         bias = bias.to(device)
@@ -200,25 +198,48 @@ def check_case(
         out = fn(a, b, bias)
     except Exception as exc:
         name = type(exc).__name__
-        if "out of memory" in str(exc).lower() or name in {"OutOfMemoryError", "cudaErrorMemoryAllocation"}:
+        if "out of memory" in str(exc).lower() or name in {
+            "OutOfMemoryError",
+            "cudaErrorMemoryAllocation",
+        }:
             return MagnitudeCase(
-                target_abs_c, scale, zeros, seed, "oom", reason=f"{name}: {exc}",
+                target_abs_c,
+                scale,
+                zeros,
+                seed,
+                "oom",
+                reason=f"{name}: {exc}",
                 ref_abs_c=ref_abs,
             )
         return MagnitudeCase(
-            target_abs_c, scale, zeros, seed, "compile_error", reason=f"{name}: {exc}",
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "compile_error",
+            reason=f"{name}: {exc}",
             ref_abs_c=ref_abs,
         )
     if not isinstance(out, torch.Tensor):
         return MagnitudeCase(
-            target_abs_c, scale, zeros, seed, "incorrect",
-            reason=f"kernel returned {type(out)!r}", ref_abs_c=ref_abs,
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "incorrect",
+            reason=f"kernel returned {type(out)!r}",
+            ref_abs_c=ref_abs,
         )
     out_f = out.float()
     if not _finite(out_f):
         return MagnitudeCase(
-            target_abs_c, scale, zeros, seed, "nan",
-            reason="candidate produced NaN/Inf", ref_abs_c=ref_abs,
+            target_abs_c,
+            scale,
+            zeros,
+            seed,
+            "nan",
+            reason="candidate produced NaN/Inf",
+            ref_abs_c=ref_abs,
         )
     stored = ref.to(out.dtype)
     err = max_abs_error(stored, out)
@@ -314,7 +335,8 @@ def check(
             )
     verdict = _collapse(all_cases)
     scored = [c for c in all_cases if c.max_abs_err is not None]
-    worst = max(scored, key=lambda c: c.max_abs_err or 0.0) if scored else None
+    pool = [c for c in scored if c.verdict == verdict] or scored
+    worst = max(pool, key=lambda c: c.max_abs_err or 0.0) if pool else None
     reason = next((c.reason for c in all_cases if c.verdict == verdict and c.reason), None)
     return CheckResult(
         verdict=verdict,
