@@ -26,6 +26,7 @@ from typing import Any, Callable, Iterable
 
 import torch
 
+from ako.benchmark.bench_op import _percentile
 from ako.models.decoder import DecoderStack, KernelOverride, ModelConfig, build_stack
 
 #: Kernels forced by the ``triton`` policy — the "I wrote a kernel, I use it
@@ -97,8 +98,7 @@ def batch_trace(trace: Iterable[Request], *, max_batch: int = 8) -> list[Request
         raise ValueError(f"max_batch must be >= 1, got {max_batch}")
     requests = list(trace)
     return [
-        RequestBatch(tuple(requests[i : i + max_batch]))
-        for i in range(0, len(requests), max_batch)
+        RequestBatch(tuple(requests[i : i + max_batch])) for i in range(0, len(requests), max_batch)
     ]
 
 
@@ -134,13 +134,6 @@ class PolicyResult:
         if self.failed:
             payload["failed"] = self.failed
         return payload
-
-
-def _percentile(values: list[float], p: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    return ordered[min(int(len(ordered) * p), len(ordered) - 1)]
 
 
 def _sync(device: torch.device) -> None:

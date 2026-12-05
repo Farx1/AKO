@@ -135,6 +135,8 @@ class BenchResult:
 def _percentile(values: Sequence[float], p: float) -> float:
     if not values:
         return 0.0
+    if p == 0.5:
+        return statistics.median(values)
     sorted_vals = sorted(values)
     idx = int(len(sorted_vals) * p)
     idx = min(idx, len(sorted_vals) - 1)
