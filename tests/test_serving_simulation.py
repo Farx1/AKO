@@ -84,13 +84,20 @@ def test_triton_policy_forces_every_op() -> None:
 
 
 def test_run_policy_records_one_entry_per_batch() -> None:
-    batches = batch_trace(generate_trace(6, seed=2, median_prompt=8, median_decode=2, max_prompt=16), max_batch=3)
+    batches = batch_trace(
+        generate_trace(6, seed=2, median_prompt=8, median_decode=2, max_prompt=16), max_batch=3
+    )
     stacks = build_policy_stacks(
         TINY, policies=("eager",), device=torch.device("cpu"), dtype=torch.float32
     )
 
     result = run_policy(
-        "eager", stacks["eager"], batches, config=TINY, device=torch.device("cpu"), dtype=torch.float32
+        "eager",
+        stacks["eager"],
+        batches,
+        config=TINY,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
     )
 
     assert result.failed is None
@@ -102,7 +109,9 @@ def test_run_policy_records_one_entry_per_batch() -> None:
 
 def test_run_policy_survives_a_broken_policy() -> None:
     """A policy that cannot run (missing kernel, OOM) must not lose the others."""
-    batches = batch_trace(generate_trace(2, seed=0, median_prompt=8, median_decode=1, max_prompt=8), max_batch=2)
+    batches = batch_trace(
+        generate_trace(2, seed=0, median_prompt=8, median_decode=1, max_prompt=8), max_batch=2
+    )
     stacks = build_policy_stacks(
         TINY,
         policies=("adaptive",),
@@ -112,12 +121,47 @@ def test_run_policy_survives_a_broken_policy() -> None:
     stacks["adaptive"].kernel_override = {"rmsnorm_residual": "does_not_exist"}
 
     result = run_policy(
-        "adaptive", stacks["adaptive"], batches, config=TINY,
-        device=torch.device("cpu"), dtype=torch.float32,
+        "adaptive",
+        stacks["adaptive"],
+        batches,
+        config=TINY,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
     )
 
     assert result.failed is not None
     assert "does_not_exist" in result.failed
+
+
+class _FailingModel:
+    def new_kv_cache(self, *args: object, **kwargs: object) -> None:
+        return None
+
+    def __call__(self, *args: object, **kwargs: object) -> None:
+        raise RuntimeError("boom")
+
+
+def test_run_policy_warmup_failure_sets_failed() -> None:
+    batches = batch_trace(
+        generate_trace(2, seed=0, median_prompt=8, median_decode=1, max_prompt=8), max_batch=2
+    )
+
+    result = run_policy(
+        "eager",
+        _FailingModel(),
+        batches,
+        config=TINY,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+        warmup_batches=1,
+    )
+
+    assert result.failed is not None
+    assert result.failed.startswith("RuntimeError")
+    assert result.prefill_ms == []
+    assert result.decode_ms == []
+    assert result.batch_ms == []
+    assert result.cumulative_ms == []
 
 
 def test_crossover_finds_the_amortization_point() -> None:
