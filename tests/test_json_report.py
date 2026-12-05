@@ -71,7 +71,10 @@ def test_write_text_atomic_threads_never_share_tmp_name(
 
     monkeypatch.setattr(os, "replace", recording_replace)
 
+    barrier = threading.Barrier(4)
+
     def worker() -> None:
+        barrier.wait()
         for i in range(50):
             write_text_atomic(target, json.dumps({"i": i}))
 
