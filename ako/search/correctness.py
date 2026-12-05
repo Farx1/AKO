@@ -309,6 +309,8 @@ def check(
     runs = STOCHASTIC_GATE_RUNS if stochastic else 1
     if gate_runs is not None:
         runs = gate_runs
+    if runs < 1:
+        raise ValueError(f"gate_runs must be >= 1, got {runs}")
     all_cases: list[MagnitudeCase] = []
     for _ in range(runs):
         for spec in magnitude_ladder(prob):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+import pytest
 import torch
 
 from ako.search.builders import drop_last_k_block, torch_eager
@@ -105,6 +106,13 @@ def test_check_zero_tol_scale_does_not_divide_by_budget() -> None:
     prob = _prob()
     result = check(torch_eager(prob), prob, device="cpu", tol_scale=0)
     assert result.budget is not None
+
+
+@pytest.mark.parametrize("gate_runs", [0, -1])
+def test_check_rejects_gate_runs_below_one(gate_runs: int) -> None:
+    prob = _prob()
+    with pytest.raises(ValueError):
+        check(torch_eager(prob), prob, device="cpu", gate_runs=gate_runs)
 
 
 def test_nan_kernel_yields_nan_not_an_exception() -> None:
