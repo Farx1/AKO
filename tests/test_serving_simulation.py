@@ -173,3 +173,13 @@ def test_crossover_finds_the_amortization_point() -> None:
 
     never = PolicyResult("fixed", cumulative_ms=[1.0, 2.0, 3.0, 4.0])
     assert crossover_batch(adaptive, never) is None
+
+
+def test_crossover_is_none_when_a_policy_failed() -> None:
+    fixed = PolicyResult("eager", cumulative_ms=[5.0, 6.0, 7.0, 8.0])
+    failed_adaptive = PolicyResult("adaptive", cumulative_ms=[1.0, 2.0], failed="OOM")
+    assert crossover_batch(failed_adaptive, fixed) is None
+
+    adaptive = PolicyResult("adaptive", cumulative_ms=[1.0, 2.0, 3.0, 4.0])
+    failed_fixed = PolicyResult("eager", cumulative_ms=[5.0, 6.0, 7.0, 8.0], failed="OOM")
+    assert crossover_batch(adaptive, failed_fixed) is None
