@@ -128,6 +128,28 @@ def test_selector_rejects_non_finite_kernel(tmp_path, bad) -> None:
     assert any("non_finite" in r and "non-finite output" in r for r in result.rejected)
 
 
+@pytest.mark.parametrize("nan_index", [0, 1])
+def test_selector_rejects_nan_in_any_output_tensor(tmp_path, nan_index) -> None:
+    def pair(x, weight, eps=1e-6):
+        return rmsnorm_ref(x, weight, eps), x.clone()
+
+    def nan_in_pair(x, weight, eps=1e-6):
+        out = list(pair(x, weight, eps))
+        out[nan_index] = torch.full_like(x, float("nan"))
+        return tuple(out)
+
+    registry = _registry_with(
+        _baseline(pair),
+        KernelEntry("rmsnorm", "nan_pair", nan_in_pair, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
+
+    assert result.entry.kernel_name == "rmsnorm_ref"
+    assert any("nan_pair" in r and "non-finite output" in r for r in result.rejected)
+
+
 def test_selector_survives_broken_kernel(tmp_path) -> None:
     def broken(x, weight, eps=1e-6):
         raise RuntimeError("kernel launch failed")
