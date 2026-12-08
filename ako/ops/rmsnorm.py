@@ -27,7 +27,14 @@ def rmsnorm(
         Normalized tensor.
     """
     register_all()
-    fn = get_selector().select("rmsnorm", x, weight, forced=kernel)
+    fn = get_selector().select(
+        "rmsnorm",
+        x,
+        weight,
+        forced=kernel,
+        extra_key=f"eps={eps!r}",
+        call_kwargs={"eps": eps},
+    )
     return fn(x, weight, eps)
 
 
@@ -52,5 +59,13 @@ def rmsnorm_residual(
         Tuple ``(normed, new_residual)`` where ``new_residual = x + residual``.
     """
     register_all()
-    fn = get_selector().select("rmsnorm_residual", x, residual, weight, forced=kernel)
+    fn = get_selector().select(
+        "rmsnorm_residual",
+        x,
+        residual,
+        weight,
+        forced=kernel,
+        extra_key=f"eps={eps!r}",
+        call_kwargs={"eps": eps},
+    )
     return fn(x, residual, weight, eps)

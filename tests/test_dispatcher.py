@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import time
 
 import pytest
@@ -12,7 +13,7 @@ from ako.dispatcher.hardware import get_device_info
 from ako.dispatcher.registry import KernelEntry, KernelRegistry
 from ako.dispatcher.selector import KernelSelector, shape_key
 from ako.ops._registry import register_all
-from ako.ops.rmsnorm_ref import rmsnorm_ref
+from ako.ops.rmsnorm_ref import rmsnorm_ref, rmsnorm_residual_ref
 
 
 def _selector(tmp_path, registry: KernelRegistry, **kwargs) -> KernelSelector:
@@ -230,6 +231,86 @@ def test_selection_result_to_dict(tmp_path) -> None:
     assert payload["selected_kernel"] == "rmsnorm_ref"
     assert payload["operation"] == "rmsnorm"
     assert payload["source"] == "default"
+
+
+def _hardcoded_eps(x, weight, eps=1e-6):
+    return rmsnorm_ref(x, weight, 1e-6)
+
+
+def _honest_eps(x, weight, eps=1e-6):
+    return rmsnorm_ref(x, weight, eps)
+
+
+def test_selector_rejects_candidate_ignoring_call_eps(tmp_path) -> None:
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "hardcoded", _hardcoded_eps, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry(
+        "rmsnorm",
+        torch.randn(2, 8, 32) * 0.01,
+        torch.ones(32),
+        extra_key="eps=0.1",
+        call_kwargs={"eps": 1e-1},
+    )
+
+    assert result.entry.kernel_name == "rmsnorm_ref"
+    assert any("hardcoded" in r and "max_error=" in r and "> budget=" in r for r in result.rejected)
+
+
+@pytest.mark.parametrize("eps", [1e-6, 1e-1])
+def test_selector_accepts_candidate_respecting_call_eps(tmp_path, eps) -> None:
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "honest", _honest_eps, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry(
+        "rmsnorm",
+        torch.randn(2, 8, 32) * 0.01,
+        torch.ones(32),
+        extra_key=f"eps={eps!r}",
+        call_kwargs={"eps": eps},
+    )
+
+    assert result.candidates_evaluated == 2
+    assert not any("honest" in r for r in result.rejected)
+
+
+def test_rmsnorm_wrappers_key_the_cache_on_eps(tmp_path, monkeypatch) -> None:
+    rmsnorm_module = importlib.import_module("ako.ops.rmsnorm")
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "honest", _honest_eps, backend="triton", priority=5),
+        KernelEntry(
+            "rmsnorm_residual",
+            "rmsnorm_residual_ref",
+            rmsnorm_residual_ref,
+            backend="pytorch",
+            priority=10,
+        ),
+        KernelEntry(
+            "rmsnorm_residual",
+            "residual_alt",
+            rmsnorm_residual_ref,
+            backend="triton",
+            priority=5,
+        ),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+    monkeypatch.setattr(rmsnorm_module, "get_selector", lambda: selector)
+    x, residual, weight = torch.randn(2, 8, 32), torch.randn(2, 8, 32), torch.ones(32)
+
+    for eps in (1e-6, 1e-1):
+        rmsnorm_module.rmsnorm(x, weight, eps)
+    assert len(selector.cache) == 2
+
+    for eps in (1e-6, 1e-1):
+        rmsnorm_module.rmsnorm_residual(x, residual, weight, eps)
+    assert len(selector.cache) == 4
 
 
 def test_register_all_covers_every_op() -> None:
