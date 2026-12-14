@@ -113,6 +113,42 @@ def test_selector_rejects_numerically_wrong_kernel(tmp_path) -> None:
     assert any("wrong" in reason for reason in result.rejected)
 
 
+def _mutate_x(x, weight, eps=1e-6):
+    out = rmsnorm_ref(x, weight, eps)
+    x.mul_(2)
+    return out
+
+
+def _mutate_weight(x, weight, eps=1e-6):
+    out = rmsnorm_ref(x, weight, eps)
+    weight.add_(1)
+    return out
+
+
+@pytest.mark.parametrize("mutator", [_mutate_x, _mutate_weight])
+def test_selector_rejects_candidate_mutating_inputs(tmp_path, mutator) -> None:
+    def slow(x, weight, eps=1e-6):
+        time.sleep(0.002)
+        return rmsnorm_ref(x, weight, eps)
+
+    registry = _registry_with(
+        _baseline(fn=slow),
+        KernelEntry("rmsnorm", "a_inplace", mutator, backend="triton", priority=6),
+        KernelEntry("rmsnorm", "z_good", rmsnorm_ref, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    x, weight = torch.randn(2, 8, 32), torch.ones(32)
+    x_before, weight_before = x.clone(), weight.clone()
+    result = selector.select_entry("rmsnorm", x, weight)
+
+    assert any("a_inplace" in r and "modified its inputs in place" in r for r in result.rejected)
+    assert torch.equal(x, x_before)
+    assert torch.equal(weight, weight_before)
+    assert result.entry.kernel_name == "z_good"
+    assert result.candidates_evaluated == 2
+
+
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
 def test_selector_rejects_non_finite_kernel(tmp_path, bad) -> None:
     def non_finite(x, weight, eps=1e-6):

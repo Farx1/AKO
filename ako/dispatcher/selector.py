@@ -38,6 +38,17 @@ from ako.validation.numerical import (
 BASELINE_BACKENDS = frozenset({"pytorch", "torch_native", "torch_compile"})
 
 
+def _fresh(snapshot: tuple[torch.Tensor, ...]) -> tuple[torch.Tensor, ...]:
+    return tuple(t.clone() for t in snapshot)
+
+
+def _unchanged(work: tuple[torch.Tensor, ...], snapshot: tuple[torch.Tensor, ...]) -> bool:
+    return all(
+        a.isnan().equal(b.isnan()) and a.nan_to_num().equal(b.nan_to_num())
+        for a, b in zip(work, snapshot)
+    )
+
+
 def _env_flag(name: str, default: bool = False) -> bool:
     raw = os.environ.get(name)
     if raw is None:
@@ -260,12 +271,13 @@ class KernelSelector:
         call_kwargs: dict[str, Any],
         gpu_key: str,
     ) -> SelectionResult:
+        snapshot = tuple(t.clone() for t in tensors)
         baseline = next((k for k in kernels if k.backend == "pytorch"), kernels[-1])
-        ref_out = baseline.fn(*tensors, **call_kwargs)
+        ref_out = baseline.fn(*_fresh(snapshot), **call_kwargs)
 
         base_result = bench_op(
             baseline.fn,
-            tensors,
+            _fresh(snapshot),
             warmup=self.warmup,
             repeats=self.repeats,
             kernel_name=baseline.kernel_name,
@@ -288,7 +300,11 @@ class KernelSelector:
             if entry.kernel_name == baseline.kernel_name:
                 continue
             try:
-                candidate_out = entry.fn(*tensors, **call_kwargs)
+                work = _fresh(snapshot)
+                candidate_out = entry.fn(*work, **call_kwargs)
+                if not _unchanged(work, snapshot):
+                    rejected.append(f"{entry.kernel_name}: modified its inputs in place")
+                    continue
                 layout_reason = output_layout_mismatch(ref_out, candidate_out)
                 if layout_reason is not None:
                     rejected.append(f"{entry.kernel_name}: {layout_reason}")
@@ -303,14 +319,18 @@ class KernelSelector:
                         f"({error_in_ulps(ref_out, candidate_out):.1f} ulps)"
                     )
                     continue
+                work = _fresh(snapshot)
                 result = bench_op(
                     entry.fn,
-                    tensors,
+                    work,
                     warmup=self.warmup,
                     repeats=self.repeats,
                     kernel_name=entry.kernel_name,
                     call_kwargs=call_kwargs,
                 )
+                if not _unchanged(work, snapshot):
+                    rejected.append(f"{entry.kernel_name}: modified its inputs in place")
+                    continue
             except Exception as exc:  # a broken candidate must never break dispatch
                 rejected.append(f"{entry.kernel_name}: {type(exc).__name__}: {exc}")
                 continue
