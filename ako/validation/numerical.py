@@ -64,6 +64,21 @@ def max_abs_error_any(a: Any, b: Any) -> float:
     raise TypeError(f"Cannot compare outputs of types {type(a)!r} and {type(b)!r}")
 
 
+def output_layout_mismatch(ref: Any, cand: Any) -> str | None:
+    if isinstance(ref, torch.Tensor) and isinstance(cand, torch.Tensor):
+        if cand.dtype != ref.dtype:
+            return f"dtype {cand.dtype} != {ref.dtype}"
+        if cand.device != ref.device:
+            return f"device {cand.device} != {ref.device}"
+        return None
+    if isinstance(ref, Sequence) and isinstance(cand, Sequence) and len(ref) == len(cand):
+        for index, (r, c) in enumerate(zip(ref, cand)):
+            reason = output_layout_mismatch(r, c)
+            if reason is not None:
+                return f"{reason} (output {index})"
+    return None
+
+
 def max_rel_error(a: torch.Tensor, b: torch.Tensor, eps: float = 1e-8) -> float:
     dt = _wide(a, b)
     return _max_or_zero((a.to(dt) - b.to(dt)).abs() / a.to(dt).abs().clamp_min(eps))

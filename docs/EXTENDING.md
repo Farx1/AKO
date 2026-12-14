@@ -85,7 +85,9 @@ selector.clear_memo() -> None
 
 Your `fn` is invoked **positionally** by the public wrapper, so it must accept
 exactly the arity below. Return types must match too, because the validator
-compares outputs element by element.
+compares outputs element by element. The dtype and the device of every output
+tensor must equal those of the reference output. The selector rejects a
+candidate that differs, and the rejection reason names both dtypes.
 
 | `op_name` | call | returns |
 |---|---|---|
@@ -203,7 +205,7 @@ AKO_CACHE_PATH=/tmp/ako_cache.json python extend_example.py
 
 - **Rejection outside the error budget.** Every candidate is run once and
   compared to the reference with `max_abs_error_any(ref_out, candidate_out)`
-  (`ako/validation/numerical.py:35`, which also handles multi-output kernels such
+  (`ako/validation/numerical.py:49`, which also handles multi-output kernels such
   as `(normed, residual)`). The budget is
   `error_budget(ref) = atol + rtol * max|ref|` with `atol = 1e-5` and `rtol` taken
   from the output dtype (fp32 `1.3e-6`, fp16 `1e-3`, bf16 `1.6e-2`) — the

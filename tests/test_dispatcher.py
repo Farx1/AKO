@@ -14,6 +14,7 @@ from ako.dispatcher.registry import KernelEntry, KernelRegistry
 from ako.dispatcher.selector import KernelSelector, shape_key
 from ako.ops._registry import register_all
 from ako.ops.rmsnorm_ref import rmsnorm_ref, rmsnorm_residual_ref
+from ako.validation.numerical import output_layout_mismatch
 
 
 def _selector(tmp_path, registry: KernelRegistry, **kwargs) -> KernelSelector:
@@ -149,6 +150,73 @@ def test_selector_rejects_nan_in_any_output_tensor(tmp_path, nan_index) -> None:
 
     assert result.entry.kernel_name == "rmsnorm_ref"
     assert any("nan_pair" in r and "non-finite output" in r for r in result.rejected)
+
+
+def test_selector_rejects_candidate_with_other_dtype(tmp_path) -> None:
+    def widened(x, weight, eps=1e-6):
+        return rmsnorm_ref(x, weight, eps).double()
+
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "widened", widened, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
+
+    assert result.entry.kernel_name == "rmsnorm_ref"
+    assert any("widened" in r and "float64" in r and "float32" in r for r in result.rejected)
+
+
+@pytest.mark.parametrize("wide_index", [0, 1])
+def test_selector_rejects_other_dtype_in_any_residual_output(tmp_path, wide_index) -> None:
+    def widened_pair(x, residual, weight, eps=1e-6):
+        out = list(rmsnorm_residual_ref(x, residual, weight, eps))
+        out[wide_index] = out[wide_index].double()
+        return tuple(out)
+
+    registry = KernelRegistry()
+    registry.register(
+        KernelEntry("rmsnorm_residual", "ref", rmsnorm_residual_ref, backend="pytorch", priority=10)
+    )
+    registry.register(
+        KernelEntry("rmsnorm_residual", "widened", widened_pair, backend="triton", priority=5)
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    x = torch.randn(2, 8, 32)
+    result = selector.select_entry("rmsnorm_residual", x, torch.randn_like(x), torch.ones(32))
+
+    assert result.entry.kernel_name == "ref"
+    assert any("widened" in r and f"output {wide_index}" in r for r in result.rejected)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
+def test_selector_accepts_candidate_keeping_input_dtype(tmp_path, dtype) -> None:
+    def same_dtype(x, weight, eps=1e-6):
+        return rmsnorm_ref(x, weight, eps)
+
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "same_dtype", same_dtype, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry(
+        "rmsnorm", torch.randn(2, 8, 32).to(dtype), torch.ones(32, dtype=dtype)
+    )
+
+    assert result.rejected == ()
+    assert result.candidates_evaluated == 2
+
+
+def test_output_layout_mismatch_reports_dtype_device_and_index() -> None:
+    ref = (torch.zeros(2, device="meta"), torch.zeros(2, device="meta"))
+    assert output_layout_mismatch(ref, ref) is None
+    assert "dtype" in output_layout_mismatch(ref, (ref[0], ref[1].double()))
+    assert "output 1" in output_layout_mismatch(ref, (ref[0], ref[1].double()))
+    assert "device" in output_layout_mismatch(torch.zeros(2), torch.zeros(2, device="meta"))
+    assert output_layout_mismatch(ref, ref[:1]) is None
 
 
 def test_selector_survives_broken_kernel(tmp_path) -> None:
