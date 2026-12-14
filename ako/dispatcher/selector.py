@@ -24,7 +24,12 @@ from ako.benchmark.bench_op import bench_op
 from ako.dispatcher.cache import KernelCache
 from ako.dispatcher.hardware import get_device_info
 from ako.dispatcher.registry import KernelEntry, KernelFn, KernelRegistry, get_registry
-from ako.validation.numerical import error_budget, error_in_ulps, max_abs_error_any
+from ako.validation.numerical import (
+    error_budget,
+    error_in_ulps,
+    max_abs_error_any,
+    output_layout_mismatch,
+)
 
 #: Backends that count as *baselines* rather than candidates: everything a user
 #: could already run without AKO. The speedup worth publishing is the gain over
@@ -284,6 +289,10 @@ class KernelSelector:
                 continue
             try:
                 candidate_out = entry.fn(*tensors, **call_kwargs)
+                layout_reason = output_layout_mismatch(ref_out, candidate_out)
+                if layout_reason is not None:
+                    rejected.append(f"{entry.kernel_name}: {layout_reason}")
+                    continue
                 error = max_abs_error_any(ref_out, candidate_out)
                 if not math.isfinite(error):
                     rejected.append(f"{entry.kernel_name}: non-finite output (max_error={error})")
