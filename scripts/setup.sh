@@ -10,9 +10,9 @@ if [[ ! -x "$UV" ]]; then
   exit 1
 fi
 
-"$UV" venv .venv --clear
-# shellcheck disable=SC1091
+"$UV" venv .venv --clear --python 3.11
 source .venv/bin/activate
+"$UV" pip install torch --index-url "${AKO_TORCH_INDEX:-https://download.pytorch.org/whl/cpu}"
 "$UV" pip install -e ".[dev]"
 
 python scripts/check_environment.py

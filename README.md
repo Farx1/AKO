@@ -239,8 +239,13 @@ conventions.
 
 ## Getting started
 
-Requires Linux or WSL2, Python 3.11+. An NVIDIA GPU is needed for the Triton
-kernels; everything else runs on CPU.
+Requires Linux or WSL2, Python 3.11+ and [uv](https://astral.sh/uv)
+(`curl -LsSf https://astral.sh/uv/install.sh | sh`, installed in `~/.local/bin`).
+An NVIDIA GPU is needed for the Triton kernels; everything else runs on CPU.
+
+`setup.sh` installs the CPU build of torch. For a CUDA build, set
+`AKO_TORCH_INDEX` to the matching index URL, for example
+`AKO_TORCH_INDEX=https://download.pytorch.org/whl/cu121 bash scripts/setup.sh`.
 
 ```bash
 git clone https://github.com/Farx1/AKO.git && cd AKO
@@ -249,8 +254,8 @@ python scripts/check_environment.py
 ```
 
 ```bash
-pytest -q                 # 176 tests, no GPU required (default: -m "not gpu")
-pytest -q -m gpu          # 25 tests, CUDA + Triton
+pytest -q                 # no GPU required (default: -m "not gpu")
+pytest -q -m gpu          # CUDA + Triton
 ```
 
 ### Reproducing the measurements
