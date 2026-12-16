@@ -64,6 +64,67 @@ def test_shape_key_separates_dtype_and_variant() -> None:
     assert shape_key((x,), "neox") != shape_key((x,), "interleaved")
 
 
+def test_shape_key_separates_dtype_of_later_tensors() -> None:
+    x = torch.randn(2, 4, dtype=torch.float16)
+    weight = torch.ones(4, dtype=torch.float16)
+    assert shape_key((x, weight)) != shape_key((x, weight.float()))
+
+
+def _wrong_on_fp32_weight(x, weight, eps=1e-6):
+    if weight.dtype == torch.float32:
+        return torch.zeros_like(x)
+    return rmsnorm_ref(x, weight, eps)
+
+
+def _fp32_sensitive_registry() -> KernelRegistry:
+    return _registry_with(
+        _baseline(),
+        KernelEntry(
+            "rmsnorm", "wrong_on_fp32", _wrong_on_fp32_weight, backend="triton", priority=5
+        ),
+    )
+
+
+def test_selector_revalidates_when_only_weight_dtype_changes(tmp_path) -> None:
+    selector = _selector(tmp_path, _fp32_sensitive_registry(), allow_cpu_tuning=True)
+    x = torch.randn(2, 8, 32).half()
+    weight = torch.ones(32).half()
+
+    first = selector.select_entry("rmsnorm", x, weight)
+    second = selector.select_entry("rmsnorm", x, weight.float())
+
+    assert not any("wrong_on_fp32" in reason for reason in first.rejected)
+    assert second.source != "cache"
+    assert any("wrong_on_fp32" in reason for reason in second.rejected)
+    assert second.entry.kernel_name == "rmsnorm_ref"
+    assert len(selector.cache) == 2
+
+
+def test_selector_ignores_cache_entry_written_before_later_dtypes_were_keyed(tmp_path) -> None:
+    selector = _selector(tmp_path, _fp32_sensitive_registry(), allow_cpu_tuning=True)
+    x = torch.randn(2, 8, 32).half()
+    weight = torch.ones(32).float()
+    legacy_key = f"{tuple(x.shape)}_float16_{tuple(weight.shape)}"
+    gpu_key = get_device_info(x.device).cache_key
+    selector.cache.set(gpu_key, "rmsnorm", legacy_key, "wrong_on_fp32")
+
+    result = selector.select_entry("rmsnorm", x, weight)
+
+    assert result.source != "cache"
+    assert result.entry.kernel_name == "rmsnorm_ref"
+
+
+def test_select_memo_separates_dtype_of_later_tensors(tmp_path) -> None:
+    selector = _selector(tmp_path, _fp32_sensitive_registry(), allow_cpu_tuning=True)
+    x = torch.randn(2, 8, 32).half()
+    weight = torch.ones(32).half()
+
+    selector.select("rmsnorm", x, weight)
+    selector.select("rmsnorm", x, weight.float())
+
+    assert len(selector._memo) == 2
+
+
 def test_selector_fallback_cpu(tmp_path) -> None:
     selector = _selector(tmp_path, _registry_with(_baseline()), auto_tune=False)
     x = torch.randn(2, 16, 32)

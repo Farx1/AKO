@@ -61,7 +61,8 @@ def shape_key(tensors: tuple[torch.Tensor, ...], extra: str | None = None) -> st
     if not tensors:
         raise ValueError("At least one tensor is required to build a shape key")
     parts = [str(tuple(tensors[0].shape)), str(tensors[0].dtype).replace("torch.", "")]
-    parts.extend(str(tuple(t.shape)) for t in tensors[1:])
+    for t in tensors[1:]:
+        parts.extend((str(tuple(t.shape)), str(t.dtype).replace("torch.", "")))
     if extra:
         parts.append(extra)
     return "_".join(parts)
@@ -181,7 +182,7 @@ class KernelSelector:
             x.shape,
             x.device.type,
             x.device.index,
-            tuple(a.shape for a in args),
+            tuple((a.shape, a.dtype) for a in args),
         )
         fn = self._memo.get(memo_key)
         if fn is not None:
