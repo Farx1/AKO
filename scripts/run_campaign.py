@@ -55,38 +55,143 @@ OUTPUTS = {
 # ponytail: rough per-step wall-clock, measured order-of-magnitude on an RTX 3070
 # laptop. Only used for the "estimated duration" line; tune if it lies to you.
 ESTIMATE_S = {
-    "full": {"environment": 5, "health": 20, "rmsnorm": 900, "rope": 300, "swiglu": 300,
-             "serving": 400, "profile": 120},
-    "quick": {"environment": 5, "health": 10, "rmsnorm": 25, "rope": 20, "swiglu": 20,
-              "serving": 20, "profile": 20},
+    "full": {
+        "environment": 5,
+        "health": 20,
+        "rmsnorm": 900,
+        "rope": 300,
+        "swiglu": 300,
+        "serving": 400,
+        "profile": 120,
+    },
+    "quick": {
+        "environment": 5,
+        "health": 10,
+        "rmsnorm": 25,
+        "rope": 20,
+        "swiglu": 20,
+        "serving": 20,
+        "profile": 20,
+    },
 }
 
 #: Prefill AND decode in the same grid: seq_len=1 is the shape a serving loop
 #: actually spends its time in, and it is where fused kernels usually lose.
 GRID = {
     "full": {
-        "rmsnorm": ["--batches", "1", "8", "--seq-lens", "1", "512", "2048",
-                    "--hidden-dims", "2048", "4096"],
-        "rope": ["--batches", "1", "8", "--seq-lens", "1", "512", "2048",
-                 "--num-heads", "32", "--head-dims", "128"],
-        "swiglu": ["--batches", "1", "8", "--seq-lens", "1", "512", "2048",
-                   "--intermediate-dims", "5632"],
-        "serving": ["--preset", "small", "--requests", "64", "--max-batch", "8",
-                    "--median-prompt", "256", "--median-decode", "64", "--max-prompt", "1024"],
-        "profile": ["--batch-size", "1", "--seq-len", "512", "--hidden-dim", "2048",
-                    "--n-layers", "4", "--n-heads", "32", "--n-kv-heads", "4"],
+        "rmsnorm": [
+            "--batches",
+            "1",
+            "8",
+            "--seq-lens",
+            "1",
+            "512",
+            "2048",
+            "--hidden-dims",
+            "2048",
+            "4096",
+        ],
+        "rope": [
+            "--batches",
+            "1",
+            "8",
+            "--seq-lens",
+            "1",
+            "512",
+            "2048",
+            "--num-heads",
+            "32",
+            "--head-dims",
+            "128",
+        ],
+        "swiglu": [
+            "--batches",
+            "1",
+            "8",
+            "--seq-lens",
+            "1",
+            "512",
+            "2048",
+            "--intermediate-dims",
+            "5632",
+        ],
+        "serving": [
+            "--preset",
+            "small",
+            "--requests",
+            "64",
+            "--max-batch",
+            "8",
+            "--median-prompt",
+            "256",
+            "--median-decode",
+            "64",
+            "--max-prompt",
+            "1024",
+        ],
+        "profile": [
+            "--batch-size",
+            "1",
+            "--seq-len",
+            "512",
+            "--hidden-dim",
+            "2048",
+            "--n-layers",
+            "4",
+            "--n-heads",
+            "32",
+            "--n-kv-heads",
+            "4",
+        ],
     },
     "quick": {
         "rmsnorm": ["--batches", "1", "--seq-lens", "1", "128", "--hidden-dims", "512"],
-        "rope": ["--batches", "1", "--seq-lens", "1", "128", "--num-heads", "8",
-                 "--head-dims", "64"],
+        "rope": [
+            "--batches",
+            "1",
+            "--seq-lens",
+            "1",
+            "128",
+            "--num-heads",
+            "8",
+            "--head-dims",
+            "64",
+        ],
         "swiglu": ["--batches", "1", "--seq-lens", "1", "128", "--intermediate-dims", "512"],
-        "serving": ["--preset", "tiny", "--requests", "4", "--max-batch", "2",
-                    "--median-prompt", "16", "--median-decode", "4", "--max-prompt", "32",
-                    "--policies", "eager", "adaptive"],
-        "profile": ["--batch-size", "1", "--seq-len", "32", "--hidden-dim", "128",
-                    "--n-layers", "1", "--n-heads", "4", "--n-kv-heads", "2",
-                    "--intermediate-dim", "256", "--no-profiler"],
+        "serving": [
+            "--preset",
+            "tiny",
+            "--requests",
+            "4",
+            "--max-batch",
+            "2",
+            "--median-prompt",
+            "16",
+            "--median-decode",
+            "4",
+            "--max-prompt",
+            "32",
+            "--policies",
+            "eager",
+            "adaptive",
+        ],
+        "profile": [
+            "--batch-size",
+            "1",
+            "--seq-len",
+            "32",
+            "--hidden-dim",
+            "128",
+            "--n-layers",
+            "1",
+            "--n-heads",
+            "4",
+            "--n-kv-heads",
+            "2",
+            "--intermediate-dim",
+            "256",
+            "--no-profiler",
+        ],
     },
 }
 
@@ -98,18 +203,31 @@ def _nvidia_smi() -> dict[str, Any] | None:
     """Clock and power limits, which torch does not expose. Absent binary is fine."""
     if shutil.which("nvidia-smi") is None:
         return None
-    fields = ["name", "driver_version", "clocks.max.sm", "clocks.current.sm",
-              "power.limit", "power.draw", "memory.total", "temperature.gpu"]
+    fields = [
+        "name",
+        "driver_version",
+        "clocks.max.sm",
+        "clocks.current.sm",
+        "power.limit",
+        "power.draw",
+        "memory.total",
+        "temperature.gpu",
+    ]
     try:
         out = subprocess.run(
-            ["nvidia-smi", f"--query-gpu={','.join(fields)}",
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=30, check=True,
+            ["nvidia-smi", f"--query-gpu={','.join(fields)}", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
         ).stdout.strip()
     except (subprocess.SubprocessError, OSError) as exc:
         return {"error": f"{type(exc).__name__}: {exc}"}
-    gpus = [dict(zip(fields, [v.strip() for v in line.split(",")]))
-            for line in out.splitlines() if line.strip()]
+    gpus = [
+        dict(zip(fields, [v.strip() for v in line.split(",")]))
+        for line in out.splitlines()
+        if line.strip()
+    ]
     return {"gpus": gpus}
 
 
@@ -157,8 +275,9 @@ def step_health(args: argparse.Namespace, out: Path) -> dict[str, Any]:
     weight = torch.ones(x.shape[-1], dtype=dtype, device=device)
 
     runs = [
-        bench_op(rmsnorm_ref, (x, weight), warmup=5, repeats=args.repeats,
-                 kernel_name="health_probe").latency_p50_ms
+        bench_op(
+            rmsnorm_ref, (x, weight), warmup=5, repeats=args.repeats, kernel_name="health_probe"
+        ).latency_p50_ms
         for _ in range(2)
     ]
     drift = abs(runs[0] - runs[1]) / min(runs) if min(runs) > 0 else float("inf")
@@ -173,9 +292,9 @@ def step_health(args: argparse.Namespace, out: Path) -> dict[str, Any]:
         "healthy": healthy,
         "enforced": device.type == "cuda",
     }
-    (out / OUTPUTS["health"]).write_text(json.dumps(payload, indent=2))
 
     if healthy:
+        (out / OUTPUTS["health"]).write_text(json.dumps(payload, indent=2))
         console.print(f"  bench drift {drift:.1%} (tolerance {args.health_tolerance:.0%}) — OK")
         return payload
     message = (
@@ -186,6 +305,7 @@ def step_health(args: argparse.Namespace, out: Path) -> dict[str, Any]:
     )
     if device.type != "cuda":
         # CPU timings are noisy by nature and no CUDA measurement depends on them.
+        (out / OUTPUTS["health"]).write_text(json.dumps(payload, indent=2))
         console.print(f"[yellow]  {message}[/yellow]")
         return payload
     raise RuntimeError(message)
@@ -199,7 +319,9 @@ def _run_script(name: str, script: str, argv: list[str], out: Path) -> dict[str,
     log.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / script), *argv],
-        cwd=ROOT, capture_output=True, text=True,
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
     )
     log.write_text(proc.stdout + proc.stderr)
     if proc.returncode != 0:
@@ -209,41 +331,96 @@ def _run_script(name: str, script: str, argv: list[str], out: Path) -> dict[str,
 
 
 def step_rmsnorm(args: argparse.Namespace, out: Path) -> dict[str, Any]:
-    return _run_script("rmsnorm", "benchmark_rmsnorm.py", [
-        "--device", args.device, "--output-dir", str(out),
-        "--repeats", str(args.repeats), "--dtypes", *args.dtypes,
-        *GRID[args.mode]["rmsnorm"],
-    ], out)
+    return _run_script(
+        "rmsnorm",
+        "benchmark_rmsnorm.py",
+        [
+            "--device",
+            args.device,
+            "--output-dir",
+            str(out),
+            "--repeats",
+            str(args.repeats),
+            "--dtypes",
+            *args.dtypes,
+            *GRID[args.mode]["rmsnorm"],
+        ],
+        out,
+    )
 
 
 def step_rope(args: argparse.Namespace, out: Path) -> dict[str, Any]:
-    return _run_script("rope", "benchmark_rope.py", [
-        "--device", args.device, "--output-dir", str(out),
-        "--repeats", str(args.repeats), "--dtypes", *args.dtypes,
-        *GRID[args.mode]["rope"],
-    ], out)
+    return _run_script(
+        "rope",
+        "benchmark_rope.py",
+        [
+            "--device",
+            args.device,
+            "--output-dir",
+            str(out),
+            "--repeats",
+            str(args.repeats),
+            "--dtypes",
+            *args.dtypes,
+            *GRID[args.mode]["rope"],
+        ],
+        out,
+    )
 
 
 def step_swiglu(args: argparse.Namespace, out: Path) -> dict[str, Any]:
-    return _run_script("swiglu", "benchmark_swiglu.py", [
-        "--device", args.device, "--output-dir", str(out),
-        "--repeats", str(args.repeats), "--dtypes", *args.dtypes,
-        *GRID[args.mode]["swiglu"],
-    ], out)
+    return _run_script(
+        "swiglu",
+        "benchmark_swiglu.py",
+        [
+            "--device",
+            args.device,
+            "--output-dir",
+            str(out),
+            "--repeats",
+            str(args.repeats),
+            "--dtypes",
+            *args.dtypes,
+            *GRID[args.mode]["swiglu"],
+        ],
+        out,
+    )
 
 
 def step_serving(args: argparse.Namespace, out: Path) -> dict[str, Any]:
-    return _run_script("serving", "simulate_serving.py", [
-        "--device", args.device, "--output-dir", str(out), "--dtype", args.dtypes[0],
-        *GRID[args.mode]["serving"],
-    ], out)
+    return _run_script(
+        "serving",
+        "simulate_serving.py",
+        [
+            "--device",
+            args.device,
+            "--output-dir",
+            str(out),
+            "--dtype",
+            args.dtypes[0],
+            *GRID[args.mode]["serving"],
+        ],
+        out,
+    )
 
 
 def step_profile(args: argparse.Namespace, out: Path) -> dict[str, Any]:
-    return _run_script("profile", "profile_model.py", [
-        "--device", args.device, "--output-dir", str(out), "--dtype", args.dtypes[0],
-        "--repeats", str(args.repeats), *GRID[args.mode]["profile"],
-    ], out)
+    return _run_script(
+        "profile",
+        "profile_model.py",
+        [
+            "--device",
+            args.device,
+            "--output-dir",
+            str(out),
+            "--dtype",
+            args.dtypes[0],
+            "--repeats",
+            str(args.repeats),
+            *GRID[args.mode]["profile"],
+        ],
+        out,
+    )
 
 
 RUNNERS = {
@@ -293,8 +470,8 @@ def summarize(out: Path) -> dict[str, Any]:
 
     decode_e2e = None
     if profile:
-        decode_e2e = profile.get("measurements", {}).get("decode", {}).get(
-            "speedup_vs_best_baseline"
+        decode_e2e = (
+            profile.get("measurements", {}).get("decode", {}).get("speedup_vs_best_baseline")
         )
 
     adaptive_gain = None
@@ -337,21 +514,38 @@ def summarize(out: Path) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--output", type=Path, default=Path("reports/rtx3070"))
-    parser.add_argument("--quick", action="store_true",
-                        help="Sub-2-minute smoke pass; runs without a GPU")
-    parser.add_argument("--repeats", type=int, default=None,
-                        help="Timed batches per measurement (default 30, 5 with --quick)")
+    parser.add_argument(
+        "--quick", action="store_true", help="Sub-2-minute smoke pass; runs without a GPU"
+    )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=None,
+        help="Timed batches per measurement (default 30, 5 with --quick)",
+    )
     parser.add_argument("--dtypes", nargs="+", default=["fp16", "bf16"])
-    parser.add_argument("--skip", nargs="+", default=[], choices=STEPS, metavar="STEP",
-                        help=f"Steps to skip: {', '.join(STEPS)}")
-    parser.add_argument("--resume", action="store_true",
-                        help="Skip steps whose JSON already exists in --output")
+    parser.add_argument(
+        "--skip",
+        nargs="+",
+        default=[],
+        choices=STEPS,
+        metavar="STEP",
+        help=f"Steps to skip: {', '.join(STEPS)}",
+    )
+    parser.add_argument(
+        "--resume", action="store_true", help="Skip steps whose JSON already exists in --output"
+    )
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    parser.add_argument("--health-tolerance", type=float, default=0.10,
-                        help="Max relative drift between two identical bench runs")
+    parser.add_argument(
+        "--health-tolerance",
+        type=float,
+        default=0.10,
+        help="Max relative drift between two identical bench runs",
+    )
     args = parser.parse_args()
 
     args.mode = "quick" if args.quick else "full"
@@ -361,8 +555,10 @@ def main() -> int:
         # The whole grid degrades to PyTorch baselines on CPU, and fp16/bf16 CPU
         # kernels are not representative of anything: measure fp32 only.
         args.dtypes = ["fp32"]
-        console.print("[yellow]No CUDA device: CPU dry-run, fp32 only, Triton steps degrade "
-                      "to PyTorch baselines.[/yellow]")
+        console.print(
+            "[yellow]No CUDA device: CPU dry-run, fp32 only, Triton steps degrade "
+            "to PyTorch baselines.[/yellow]"
+        )
     # The honest end-to-end competitor is torch.compile, so enable it unless the
     # user decided otherwise — except in --quick, where compiling dominates the run.
     if not args.quick:
@@ -377,8 +573,10 @@ def main() -> int:
         planned = [s for s in planned if not (out / OUTPUTS[s]).exists()]
     estimate = sum(ESTIMATE_S[args.mode][s] for s in planned)
 
-    console.print(f"[bold]AKO campaign[/bold] — mode {args.mode}, device {args.device}, "
-                  f"dtypes {' '.join(args.dtypes)}, output {out}")
+    console.print(
+        f"[bold]AKO campaign[/bold] — mode {args.mode}, device {args.device}, "
+        f"dtypes {' '.join(args.dtypes)}, output {out}"
+    )
     console.print(f"Steps: {', '.join(planned) or '(nothing to do)'}")
     console.print(f"Estimated duration: ~{estimate // 60} min {estimate % 60} s\n")
 
@@ -398,8 +596,10 @@ def main() -> int:
 
     flush()
     for index, name in enumerate(planned, 1):
-        console.print(f"[bold cyan][{index}/{len(planned)}] {name}[/bold cyan] "
-                      f"(~{ESTIMATE_S[args.mode][name]}s)")
+        console.print(
+            f"[bold cyan][{index}/{len(planned)}] {name}[/bold cyan] "
+            f"(~{ESTIMATE_S[args.mode][name]}s)"
+        )
         started = time.perf_counter()
         try:
             extra = RUNNERS[name](args, out) or {}
@@ -419,8 +619,10 @@ def main() -> int:
             console.print(f"[red]  {name} failed: {exc}[/red]")
             if name == "health":
                 # A drifting bench poisons every later number: stop, keep what exists.
-                console.print("[red]Aborting: fix the bench, then re-run "
-                              "(--resume keeps what is already measured).[/red]")
+                console.print(
+                    "[red]Aborting: fix the bench, then re-run "
+                    "(--resume keeps what is already measured).[/red]"
+                )
                 return 2
             console.print("[yellow]  continuing with the remaining steps[/yellow]")
             continue
