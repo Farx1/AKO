@@ -84,6 +84,7 @@ class SelectionResult:
     rejected: tuple[str, ...] = ()
     best_baseline_ms: float | None = None
     best_baseline_kernel: str | None = None
+    reference_kernel: str | None = None
 
     @property
     def from_cache(self) -> bool:
@@ -116,6 +117,7 @@ class SelectionResult:
             "speedup": round(self.speedup, 3) if self.speedup else None,
             "best_baseline_ms": self.best_baseline_ms,
             "best_baseline_kernel": self.best_baseline_kernel,
+            "reference_kernel": self.reference_kernel,
             "speedup_vs_best_baseline": (
                 round(self.speedup_vs_best_baseline, 3) if self.speedup_vs_best_baseline else None
             ),
@@ -242,6 +244,7 @@ class KernelSelector:
                     max_error=record.get("max_error"),
                     best_baseline_ms=record.get("best_baseline_ms"),
                     best_baseline_kernel=record.get("best_baseline_kernel"),
+                    reference_kernel=record.get("reference_kernel"),
                 )
 
         # No autotuning: fall back to the highest-priority registered kernel.
@@ -272,17 +275,28 @@ class KernelSelector:
         gpu_key: str,
     ) -> SelectionResult:
         snapshot = tuple(t.clone() for t in tensors)
-        baseline = next((k for k in kernels if k.backend == "pytorch"), kernels[-1])
-        ref_out = baseline.fn(*_fresh(snapshot), **call_kwargs)
-
-        base_result = bench_op(
-            baseline.fn,
-            _fresh(snapshot),
-            warmup=self.warmup,
-            repeats=self.repeats,
-            kernel_name=baseline.kernel_name,
-            call_kwargs=call_kwargs,
-        )
+        baseline = next((k for k in kernels if k.backend == "pytorch"), None)
+        if baseline is None:
+            available = ", ".join(f"{k.kernel_name} ({k.backend})" for k in kernels)
+            raise ValueError(
+                f"No 'pytorch' reference kernel registered for op '{op_name}' "
+                f"(available: {available})"
+            )
+        try:
+            ref_out = baseline.fn(*_fresh(snapshot), **call_kwargs)
+            base_result = bench_op(
+                baseline.fn,
+                _fresh(snapshot),
+                warmup=self.warmup,
+                repeats=self.repeats,
+                kernel_name=baseline.kernel_name,
+                call_kwargs=call_kwargs,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Reference kernel '{baseline.kernel_name}' for op '{op_name}' "
+                f"raised {type(exc).__name__}: {exc}"
+            ) from exc
         baseline_ms = base_result.latency_p50_ms
 
         budget = error_budget(ref_out) if self.error_threshold is None else self.error_threshold
@@ -362,6 +376,7 @@ class KernelSelector:
             max_error=best_error,
             error_budget=budget,
             backend=best_entry.backend,
+            reference_kernel=baseline.kernel_name,
         )
 
         return SelectionResult(
@@ -376,6 +391,7 @@ class KernelSelector:
             rejected=tuple(rejected),
             best_baseline_ms=best_baseline_ms,
             best_baseline_kernel=best_baseline_kernel,
+            reference_kernel=baseline.kernel_name,
         )
 
 
