@@ -449,3 +449,52 @@ def test_select_entry_survives_unwritable_cache(tmp_path, monkeypatch) -> None:
     selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
     result = selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
     assert result.entry.kernel_name in ("rmsnorm_ref", "fast")
+
+
+def test_selector_refuses_registry_without_pytorch_reference(tmp_path) -> None:
+    def wrong(x, weight, eps=1e-6):
+        return torch.zeros_like(x)
+
+    registry = _registry_with(
+        KernelEntry("rmsnorm", "good", rmsnorm_ref, backend="triton", priority=9),
+        KernelEntry("rmsnorm", "wrong", wrong, backend="triton", priority=1),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    with pytest.raises(ValueError, match="No 'pytorch' reference kernel") as excinfo:
+        selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
+
+    assert "wrong" in str(excinfo.value)
+
+
+def test_selector_names_reference_that_raises(tmp_path) -> None:
+    def broken_reference(x, weight, eps=1e-6):
+        raise RuntimeError("boom")
+
+    registry = _registry_with(
+        _baseline(fn=broken_reference),
+        KernelEntry("rmsnorm", "fast", rmsnorm_ref, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    with pytest.raises(RuntimeError, match="Reference kernel 'rmsnorm_ref'") as excinfo:
+        selector.select_entry("rmsnorm", torch.randn(2, 8, 32), torch.ones(32))
+
+    assert "boom" in str(excinfo.value)
+
+
+def test_selection_result_reports_reference_kernel(tmp_path) -> None:
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", "fast", rmsnorm_ref, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+    x, weight = torch.randn(2, 8, 32), torch.ones(32)
+
+    fresh = selector.select_entry("rmsnorm", x, weight)
+    cached = selector.select_entry("rmsnorm", x, weight)
+
+    assert fresh.source == "benchmark"
+    assert fresh.to_dict()["reference_kernel"] == "rmsnorm_ref"
+    assert cached.source == "cache"
+    assert cached.to_dict()["reference_kernel"] == "rmsnorm_ref"

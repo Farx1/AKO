@@ -198,7 +198,8 @@ AKO_CACHE_PATH=/tmp/ako_cache.json python extend_example.py
 `SelectionResult` (`ako/dispatcher/selector.py:53`) carries `op_name`, `entry`,
 `shape_key`, `source` (`"cache" | "benchmark" | "default" | "forced"`),
 `latency_p50_ms`, `baseline_ms`, `max_error`, `candidates_evaluated`,
-`rejected`, `best_baseline_ms`, `best_baseline_kernel`, plus the properties
+`rejected`, `best_baseline_ms`, `best_baseline_kernel`, `reference_kernel` (the
+name of the kernel that served as the numerical reference), plus the properties
 `from_cache`, `speedup`, `speedup_vs_best_baseline` and `to_dict()`.
 
 ## 4. What the harness guarantees
@@ -214,6 +215,15 @@ AKO_CACHE_PATH=/tmp/ako_cache.json python extend_example.py
   in ulps, lands in `SelectionResult.rejected`. Set
   `KernelSelector(error_threshold=...)` to replace the derived budget with a
   fixed absolute one.
+- **The reference is the `pytorch` backend kernel.** Autotuning needs a
+  registered kernel with `backend="pytorch"` per op; the first one by priority is
+  the reference. Without one,
+  `select_entry` raises `ValueError` naming the op and the registered kernels; a
+  candidate is never used as its own reference. If the reference itself raises,
+  `select_entry` raises `RuntimeError("Reference kernel '<name>' for op '<op>'
+  raised <ExcType>: <msg>")`, chained to the original exception. The reference
+  name is reported in `SelectionResult.reference_kernel`, in `to_dict()`, and in
+  the cache record.
 - **A candidate that raises cannot break dispatch.** Any exception from your
   kernel is caught, recorded in `rejected` as `"<name>: <ExcType>: <msg>"`, and
   selection continues (`selector.py:303`).
