@@ -83,9 +83,13 @@ selector.clear_memo() -> None
 
 ## 2. The calling convention per operation
 
-Your `fn` is invoked **positionally** by the public wrapper, so it must accept
-exactly the arity below. Return types must match too, because the validator
-compares outputs element by element. The dtype and the device of every output
+The selector calls your `fn` as `fn(*tensors, **call_kwargs)`. The public
+wrapper calls it positionally. Parameters that come from `call_kwargs` (`eps`,
+`style`) must carry exactly those names and must not be positional-only. The
+signature `(x, weight, eps)` satisfies both calls. A candidate that violates this
+is rejected with `TypeError: ... unexpected keyword argument 'eps'` in the
+selection report. Your `fn` must accept exactly the arity below. Return types
+must match too, because the validator compares outputs element by element. The dtype and the device of every output
 tensor must equal those of the reference output. The selector rejects a
 candidate that differs, and the rejection reason names both dtypes.
 
