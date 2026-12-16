@@ -445,6 +445,34 @@ def test_selector_accepts_candidate_respecting_call_eps(tmp_path, eps) -> None:
     assert not any("honest" in r for r in result.rejected)
 
 
+def _misnamed_eps(x, weight, e=1e-6):
+    return rmsnorm_ref(x, weight, e)
+
+
+def _without_eps(x, weight):
+    return rmsnorm_ref(x, weight)
+
+
+@pytest.mark.parametrize("name,fn", [("misnamed", _misnamed_eps), ("noeps", _without_eps)])
+def test_selector_rejects_candidate_whose_signature_cannot_take_eps(tmp_path, name, fn) -> None:
+    registry = _registry_with(
+        _baseline(),
+        KernelEntry("rmsnorm", name, fn, backend="triton", priority=5),
+    )
+    selector = _selector(tmp_path, registry, allow_cpu_tuning=True)
+
+    result = selector.select_entry(
+        "rmsnorm",
+        torch.randn(2, 8, 32),
+        torch.ones(32),
+        extra_key="eps=1e-06",
+        call_kwargs={"eps": 1e-6},
+    )
+
+    assert result.entry.kernel_name == "rmsnorm_ref"
+    assert any(name in r and "TypeError" in r and "eps" in r for r in result.rejected)
+
+
 def test_rmsnorm_wrappers_key_the_cache_on_eps(tmp_path, monkeypatch) -> None:
     rmsnorm_module = importlib.import_module("ako.ops.rmsnorm")
     registry = _registry_with(
